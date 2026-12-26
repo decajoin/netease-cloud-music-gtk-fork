@@ -811,6 +811,22 @@ impl NeteaseCloudMusicGtk4Window {
         page.update_lyrics(lrc);
     }
 
+    pub fn lyrics_loaded_song_id(&self) -> u64 {
+        self.imp()
+            .playlist_lyrics_page
+            .get()
+            .unwrap()
+            .loaded_song_id()
+    }
+
+    pub fn set_lyrics_loaded_song_id(&self, id: u64) {
+        self.imp()
+            .playlist_lyrics_page
+            .get()
+            .unwrap()
+            .set_loaded_song_id(id);
+    }
+
     // 强行更新歌词区文字，用于显示歌词加载提示
     pub fn update_lyrics_text(&self, text: &str) {
         let imp = self.imp();

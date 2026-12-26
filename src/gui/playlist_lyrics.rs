@@ -7,7 +7,6 @@ use adw::subclass::prelude::BinImpl;
 use async_channel::Sender;
 use glib::{closure_local, ParamSpec, Value};
 use gtk::{glib, prelude::*, subclass::prelude::*, CompositeTemplate, *};
-use log::warn;
 use ncm_api::SongInfo;
 use once_cell::sync::Lazy;
 use once_cell::sync::OnceCell;
@@ -51,7 +50,14 @@ impl PlayListLyricsPage {
         let songs_list = imp.songs_list.get();
         songs_list.clear_list();
         self.update_playlist(sis, si, likes);
-        self.setup_scroll_controller();
+    }
+
+    pub fn loaded_song_id(&self) -> u64 {
+        self.imp().loaded_song_id.get()
+    }
+
+    pub fn set_loaded_song_id(&self, id: u64) {
+        self.imp().loaded_song_id.set(id);
     }
 
     fn setup_scroll_controller(&self) {
@@ -90,53 +96,61 @@ impl PlayListLyricsPage {
         if !imp.subscribed.get() {
             imp.subscribed.set(true);
             let songs_list = imp.songs_list.get().downgrade();
-            window.connect_local(
-                "current-song-changed",
-                false,
-                move |args| {
-                    let id = args[1].get::<u64>().unwrap_or(0);
-                    if let Some(songs_list) = songs_list.upgrade() {
-                        songs_list.update_playing_song(id);
-                    }
-                    None
-                },
-            );
+            window.connect_local("current-song-changed", false, move |args| {
+                let id = args[1].get::<u64>().unwrap_or(0);
+                if let Some(songs_list) = songs_list.upgrade() {
+                    songs_list.update_playing_song(id);
+                }
+                None
+            });
         }
         imp.songs_list.get().update_playing_song(window.current_song_id());
     }
 
     pub fn update_lyrics_text(&self, text: &str) {
-        let buffer = self.imp().buffer.get();
+        let imp = self.imp();
+        imp.last_highlight.set(None);
+        imp.current_lyrics.write().unwrap().clear();
+        let buffer = imp.buffer.get();
         buffer.set_text(text);
     }
 
     pub fn update_lyrics(&self, lyrics: Vec<(u64, String)>) {
-        let buffer = self.imp().buffer.get();
+        let imp = self.imp();
+        imp.last_highlight.set(None);
+        let buffer = imp.buffer.get();
         buffer.set_text(
             &lyrics
                 .iter()
-                .map(|(_, x)| x.to_owned())
-                .collect::<Vec<_>>()
-                .join(""),
+                .map(|(_, x)| x.as_str())
+                .collect::<String>(),
         );
-        let mut current_lyrics = self.imp().current_lyrics.write().unwrap();
+        let mut current_lyrics = imp.current_lyrics.write().unwrap();
         *current_lyrics = lyrics;
     }
 
     pub fn update_lyrics_highlight(&self, time: u64) {
-        let lyrics_text_view = self.imp().lyrics_text_view.get();
-        let lyrics = self.imp().current_lyrics.read().unwrap().clone();
-        let playing_indexes = get_playing_indexes(lyrics, time);
-        if playing_indexes.is_none() {
-            // 没有行需要高亮
+        let imp = self.imp();
+        let playing_indexes = {
+            let lyrics = imp.current_lyrics.read().unwrap();
+            get_playing_indexes(&lyrics, time)
+        };
+        let Some((start, end)) = playing_indexes else {
+            return;
+        };
+        // 高亮行未变化时直接跳过，避免每 500ms 重刷整个 TextBuffer 和创建 TextMark
+        if imp.last_highlight.get() == Some((start, end)) {
             return;
         }
-        let (start, end) = playing_indexes.unwrap();
+        imp.last_highlight.set(Some((start, end)));
+
         let center_mark = self.set_lyrics_highlight(start as i32, end as i32);
 
         if let Some(mark) = center_mark {
-            if *(self.imp().scrolled.lock().unwrap()) == 0 {
-                lyrics_text_view.scroll_to_mark(&mark, 0.0, true, 0.0, 0.5);
+            if *(imp.scrolled.lock().unwrap()) == 0 {
+                imp.lyrics_text_view
+                    .get()
+                    .scroll_to_mark(&mark, 0.0, true, 0.0, 0.5);
             }
         }
     }
@@ -159,11 +173,9 @@ impl PlayListLyricsPage {
         );
         // gtk doesn't seem to be happy to apply tags to a multi-line TextIter region after an immediate `remove_tag``, so we apply tags line by line
         for i in 0..line_start {
-            let start = buffer.iter_at_line(i);
-            if start.is_none() {
+            let Some(start) = buffer.iter_at_line(i) else {
                 continue;
-            }
-            let start = start.unwrap();
+            };
             let mut end = start;
             if !start.ends_line() {
                 end.forward_to_line_end();
@@ -171,13 +183,18 @@ impl PlayListLyricsPage {
             buffer.apply_tag(&uttered_text_tag, &start, &end);
         }
         for i in line_start..=line_end {
-            let start = buffer.iter_at_line(i);
-            if start.is_none() {
+            let Some(start) = buffer.iter_at_line(i) else {
                 continue;
-            }
-            let start = start.unwrap();
+            };
             if mark_to_return.is_none() {
-                mark_to_return = Some(buffer.create_mark(None, &start, true))
+                // 复用同一个命名 TextMark，避免每次高亮新建匿名 mark 造成内存泄露
+                let mark = if let Some(existing) = buffer.mark("current-lyric") {
+                    buffer.move_mark(&existing, &start);
+                    existing
+                } else {
+                    buffer.create_mark(Some("current-lyric"), &start, true)
+                };
+                mark_to_return = Some(mark);
             }
             let mut end = start;
             if !start.ends_line() {
@@ -223,6 +240,8 @@ mod imp {
         pub sender: OnceCell<Sender<Action>>,
         pub current_lyrics: Arc<RwLock<Vec<(u64, String)>>>,
         pub subscribed: Cell<bool>,
+        pub last_highlight: Cell<Option<(usize, usize)>>,
+        pub loaded_song_id: Cell<u64>,
     }
 
     #[glib::object_subclass]
@@ -242,8 +261,10 @@ mod imp {
 
     impl ObjectImpl for PlayListLyricsPage {
         fn constructed(&self) {
-            let _obj = self.obj();
+            let obj = self.obj();
             self.parent_constructed();
+            // 仅在构造时注册一次滚动控制器，避免每次打开页面重复叠加
+            obj.setup_scroll_controller();
         }
 
         fn properties() -> &'static [ParamSpec] {
@@ -265,24 +286,49 @@ mod imp {
     impl BinImpl for PlayListLyricsPage {}
 }
 
-fn get_playing_indexes(mut lyrics: Vec<(u64, String)>, time: u64) -> Option<(usize, usize)> {
-    // 填充空白行，以使用window(3)方法时可以到达最后一行
-    lyrics.push((3600000000, "".to_string()));
-    lyrics.push((3600000000, "".to_string()));
-    for (i, lyr) in lyrics.windows(3).enumerate() {
-        if (time >= lyr[0].0 && time < lyr[1].0)
-            || lyr[0].0 == lyr[1].0 && time >= lyr[0].0 && time < lyr[2].0
-        {
-            if lyr[0].0 == lyr[1].0 {
-                // 也包含翻译行
-                warn!("also has translation {}", i);
-                return Some((i, i + 1));
-            } else {
-                warn!("no translation {}", i);
-                // 不包含翻译行
-                return Some((i, i));
-            }
+fn get_playing_indexes(lyrics: &[(u64, String)], time: u64) -> Option<(usize, usize)> {
+    if lyrics.is_empty() {
+        return None;
+    }
+    let len = lyrics.len();
+    let mut idx = None;
+    for (i, (ts, _)) in lyrics.iter().enumerate() {
+        if time >= *ts {
+            idx = Some(i);
+        } else {
+            break;
         }
     }
-    None
+    let end = idx?;
+    let target_ts = lyrics[end].0;
+    let mut start = end;
+    while start > 0 && lyrics[start - 1].0 == target_ts {
+        start -= 1;
+    }
+    // 防御边界（正常情况下 start <= end < len）
+    if end < len {
+        Some((start, end))
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::get_playing_indexes;
+
+    #[test]
+    fn test_get_playing_indexes_with_and_without_translation() {
+        let lyrics = vec![
+            (1_000, "line1\n".to_string()),
+            (3_000, "line2\n".to_string()),
+            (3_000, "line2-trans\n".to_string()),
+            (6_000, "line3\n".to_string()),
+        ];
+        assert_eq!(get_playing_indexes(&lyrics, 500), None);
+        assert_eq!(get_playing_indexes(&lyrics, 1_500), Some((0, 0)));
+        assert_eq!(get_playing_indexes(&lyrics, 3_500), Some((1, 2)));
+        assert_eq!(get_playing_indexes(&lyrics, 9_999), Some((3, 3)));
+        assert_eq!(get_playing_indexes(&[], 1_000), None);
+    }
 }

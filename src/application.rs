@@ -820,13 +820,6 @@ impl NeteaseCloudMusicGtk4Application {
                 }
             }
             Action::PlayStart(song_info) => {
-                // 启用桌面歌词
-                if window.settings().boolean("desktop-lyrics") {
-                    let sender = imp.sender.clone();
-                    sender
-                        .send_blocking(Action::UpdateLyrics(song_info.to_owned(), 0))
-                        .unwrap();
-                };
                 debug!("播放歌曲: {:?}", song_info);
 
                 let sender = imp.sender.clone();
@@ -841,7 +834,16 @@ impl NeteaseCloudMusicGtk4Application {
                     .send_blocking(Action::UpdateTrayPlaying(true))
                     .unwrap();
 
-                window.play(song_info);
+                window.play(song_info.clone());
+
+                // 切歌时，若开启了桌面歌词或正停留在歌词页，则自动拉取新歌曲歌词
+                if window.settings().boolean("desktop-lyrics")
+                    || window.page_cur_playlist_lyrics_page()
+                {
+                    sender
+                        .send_blocking(Action::UpdateLyrics(song_info, 0))
+                        .unwrap();
+                }
             }
             Action::ToSongListPage(songlist) => {
                 let page = window.init_songlist_page(&songlist, false);
@@ -1451,6 +1453,9 @@ impl NeteaseCloudMusicGtk4Application {
                 let sender = imp.sender.clone();
                 if !window.page_cur_playlist_lyrics_page() {
                     window.init_playlist_lyrics_page(sis, si.to_owned());
+                    if si.id != 0 && window.lyrics_loaded_song_id() != si.id {
+                        sender.send_blocking(Action::UpdateLyrics(si, 0)).unwrap();
+                    }
                 } else {
                     sender.send_blocking(Action::PageBack).unwrap();
                 }
@@ -1458,14 +1463,33 @@ impl NeteaseCloudMusicGtk4Application {
             Action::UpdateLyrics(si, time) => {
                 MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
                     if time == 0 {
+                        let song_id = si.id;
                         // 当新曲目播放时，写入歌词内容
+                        window.set_lyrics_loaded_song_id(0);
                         window.update_lyrics_text(&gettext("Loading lyrics..."));
                         match ncmapi.get_lyrics(si).await {
                             Ok(lrc) => {
-                                debug!("获取歌词：{:?}", lrc);
-                                window.update_lyrics(lrc);
+                                // 防止快速切歌时旧歌曲的异步请求覆盖新歌曲歌词
+                                if window.current_song_id() == 0
+                                    || window.current_song_id() == song_id
+                                {
+                                    debug!("获取歌词：{:?}", lrc);
+                                    if lrc.is_empty() {
+                                        window.update_lyrics_text(&gettext("No lyrics found!"));
+                                    } else {
+                                        window.update_lyrics(lrc);
+                                    }
+                                    window.set_lyrics_loaded_song_id(song_id);
+                                }
                             }
-                            Err(e) => debug!("{}", e),
+                            Err(e) => {
+                                debug!("{}", e);
+                                if window.current_song_id() == 0
+                                    || window.current_song_id() == song_id
+                                {
+                                    window.update_lyrics_text(&gettext("No lyrics found!"));
+                                }
+                            }
                         }
                     }
                     // 更新歌词高亮位置

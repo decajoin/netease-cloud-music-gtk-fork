@@ -9,7 +9,79 @@ use ncm_api::{CookieBuilder, CookieJar, MusicApi, SongInfo, SongQuality, SongUrl
 
 use crate::path::{CACHE, LYRICS};
 use log::{debug, error};
-use std::{fs, io, path::PathBuf};
+use once_cell::sync::Lazy;
+use regex::Regex;
+use std::{collections::HashMap, fs, io, path::PathBuf};
+
+static RE_TS: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"\[(\d+):(\d+)[.:](\d{1,3})\]").unwrap());
+static RE_ABNORMAL_TS: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^\[(\d+):(\d+):(\d+)\]").unwrap());
+
+fn sanitize_filename_part(s: &str) -> String {
+    s.replace(['/', '\0'], "／")
+}
+
+fn parse_ts_ms(min: &str, sec: &str, frac: &str) -> Option<u64> {
+    let m: u64 = min.parse().ok()?;
+    let s: u64 = sec.parse().ok()?;
+    let raw_frac: u64 = frac.parse().ok()?;
+    let ms = match frac.len() {
+        1 => raw_frac * 100,
+        2 => raw_frac * 10,
+        _ => raw_frac,
+    };
+    Some((m * 60 + s) * 1000 + ms)
+}
+
+pub(crate) fn parse_lyrics_lines(lyrics: &[String], tlyrics: &[String]) -> Vec<(u64, String)> {
+    let mut trans_map: HashMap<u64, Vec<String>> = HashMap::new();
+    for line in tlyrics {
+        let mut timestamps = Vec::new();
+        for caps in RE_TS.captures_iter(line) {
+            if let Some(ms) = parse_ts_ms(&caps[1], &caps[2], &caps[3]) {
+                timestamps.push(ms);
+            }
+        }
+        if timestamps.is_empty() {
+            continue;
+        }
+        let mut text = RE_TS.replace_all(line, "").to_string();
+        text.push('\n');
+        for ts in timestamps {
+            trans_map.entry(ts).or_default().push(text.clone());
+        }
+    }
+
+    let mut entries: Vec<(u64, usize, String)> = Vec::new();
+    let mut seq = 0usize;
+    for line in lyrics {
+        let mut timestamps = Vec::new();
+        for caps in RE_TS.captures_iter(line) {
+            if let Some(ms) = parse_ts_ms(&caps[1], &caps[2], &caps[3]) {
+                timestamps.push(ms);
+            }
+        }
+        if timestamps.is_empty() {
+            continue;
+        }
+        let mut text = RE_TS.replace_all(line, "").to_string();
+        text.push('\n');
+        for ts in timestamps {
+            entries.push((ts, seq, text.clone()));
+            seq += 1;
+            if let Some(ts_lines) = trans_map.get(&ts) {
+                for t in ts_lines {
+                    entries.push((ts, seq, t.clone()));
+                    seq += 1;
+                }
+            }
+        }
+    }
+
+    entries.sort_by_key(|(ts, order, _)| (*ts, *order));
+    entries.into_iter().map(|(ts, _, text)| (ts, text)).collect()
+}
 
 const COOKIE_FILE: &str = "cookies.json";
 const MAX_CONS: usize = 32;
@@ -197,108 +269,71 @@ impl NcmClient {
     }
 
     pub async fn get_lyrics(&self, si: SongInfo) -> Result<Vec<(u64, String)>> {
-        // 歌词文件位置
-        let mut lyric_path = LYRICS.clone();
-        lyric_path.push(format!(
+        // 歌词文件位置：对歌名、歌手、专辑名均做路径分隔符转义，避免合作曲目带 `/` 导致写入失败
+        let safe_name = format!(
+            "{}-{}-{}.lrc",
+            sanitize_filename_part(&si.name),
+            sanitize_filename_part(&si.singer),
+            sanitize_filename_part(&si.album)
+        );
+        let lyric_path = LYRICS.join(&safe_name);
+        // 兼容旧版未转义歌手/专辑名的缓存文件
+        let legacy_path = LYRICS.join(format!(
             "{}-{}-{}.lrc",
             si.name.replace('/', "／"),
             si.singer,
             si.album
         ));
         // 翻译歌词文件位置
-        let mut tlyric_path = LYRICS.clone();
-        tlyric_path.push(format!("{}.tlrc", si.id));
-        // 替换歌词时间
-        let re = regex::Regex::new(r"\[\d+:\d+.\d+\]").unwrap();
-        // 修正不正常的时间戳 [00:11:22]
-        let re_abnormal_ts = regex::Regex::new(r"^\[(\d+):(\d+):(\d+)\]").unwrap();
-        if !lyric_path.exists() {
-            if let Ok(lyr) = self.client.song_lyric(si.id).await {
-                debug!("歌词: {:?}", lyr);
-                // 添加歌词翻译
-                let mut lt = Vec::new();
-                for l in lyr.lyric.iter() {
-                    let mut time = 0;
-                    if l.len() >= 10 && re.is_match(l) {
-                        time = (l[1..3].parse::<u64>().unwrap() * 60
-                            + l[4..6].parse::<u64>().unwrap())
-                            * 1000
-                            + l[7..9].parse::<u64>().unwrap_or(0) * 10;
-                        let mut nl = re.replace_all(l, "").to_string();
-                        nl.push('\n');
-                        lt.push((time, nl));
-                    }
-                    for t in lyr.tlyric.iter() {
-                        if t.len() >= 10 && l.len() >= 10 && t.starts_with(&l[0..10]) {
-                            let mut nt = re.replace_all(t, "").to_string();
-                            nt.push('\n');
-                            lt.push((time, nt));
-                        }
-                    }
-                }
-                // 保存歌词文件
-                let lyric = lyr
-                    .lyric
+        let tlyric_path = LYRICS.join(format!("{}.tlrc", si.id));
+
+        let existing_path = if lyric_path.exists() {
+            Some(&lyric_path)
+        } else if legacy_path.exists() {
+            Some(&legacy_path)
+        } else {
+            None
+        };
+
+        if let Some(path) = existing_path {
+            let lyric = fs::read_to_string(path)?;
+            let lyrics: Vec<String> = lyric.lines().map(|s| s.to_string()).collect();
+            let tlyrics = if tlyric_path.exists() {
+                fs::read_to_string(&tlyric_path)?
+                    .lines()
+                    .map(|s| s.to_string())
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            Ok(parse_lyrics_lines(&lyrics, &tlyrics))
+        } else if let Ok(lyr) = self.client.song_lyric(si.id).await {
+            debug!("歌词: {:?}", lyr);
+            let lt = parse_lyrics_lines(&lyr.lyric, &lyr.tlyric);
+            // 保存歌词文件
+            let lyric = lyr
+                .lyric
+                .into_iter()
+                .map(|x| RE_ABNORMAL_TS.replace_all(&x, "[$1:$2.$3]").to_string())
+                .collect::<Vec<String>>()
+                .join("\n");
+            if let Err(err) = fs::write(&lyric_path, lyric) {
+                error!("写入歌词文件失败 {:?}: {:?}", lyric_path, err);
+            }
+            if !lyr.tlyric.is_empty() {
+                let tlyric = lyr
+                    .tlyric
                     .into_iter()
-                    .map(|x| re_abnormal_ts.replace_all(&x, "[$1:$2.$3]").to_string())
+                    .map(|x| RE_ABNORMAL_TS.replace_all(&x, "[$1:$2.$3]").to_string())
                     .collect::<Vec<String>>()
                     .join("\n");
-                fs::write(&lyric_path, lyric)?;
-                if !lyr.tlyric.is_empty() {
-                    // 保存翻译歌词文件
-                    let tlyric = lyr
-                        .tlyric
-                        .into_iter()
-                        .map(|x| re_abnormal_ts.replace_all(&x, "[$1:$2.$3]").to_string())
-                        .collect::<Vec<String>>()
-                        .join("\n");
-                    fs::write(&tlyric_path, tlyric)?;
-                }
-                // 组织歌词+翻译
-                Ok(lt)
-            } else {
-                anyhow::bail!("No lyrics found!")
-            }
-        } else {
-            let lyric = fs::read_to_string(&lyric_path)?;
-            let lyrics: Vec<String> = lyric
-                .split('\n')
-                .collect::<Vec<&str>>()
-                .iter()
-                .map(|s| s.to_string())
-                .collect();
-            let mut tlyrics = vec![];
-            if tlyric_path.exists() {
-                let tlyric = fs::read_to_string(&tlyric_path)?;
-                tlyrics = tlyric
-                    .split('\n')
-                    .collect::<Vec<&str>>()
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect();
-            }
-            // 添加歌词翻译
-            let mut lt = Vec::new();
-            for l in lyrics.iter() {
-                let mut time = 0;
-                if l.len() >= 10 && re.is_match(l) {
-                    time = (l[1..3].parse::<u64>().unwrap() * 60 + l[4..6].parse::<u64>().unwrap())
-                        * 1000
-                        + l[7..9].parse::<u64>().unwrap_or(0) * 10;
-                    let mut nl = re.replace_all(l, "").to_string();
-                    nl.push('\n');
-                    lt.push((time, nl));
-                }
-                for t in tlyrics.iter() {
-                    if t.len() >= 10 && l.len() >= 10 && t.starts_with(&l[0..10]) {
-                        let mut nt = re.replace_all(t, "").to_string();
-                        nt.push('\n');
-                        lt.push((time, nt));
-                    }
+                if let Err(err) = fs::write(&tlyric_path, tlyric) {
+                    error!("写入翻译歌词文件失败 {:?}: {:?}", tlyric_path, err);
                 }
             }
-            // 组织歌词+翻译
             Ok(lt)
+        } else {
+            anyhow::bail!("No lyrics found!")
         }
     }
 }
@@ -306,5 +341,42 @@ impl NcmClient {
 impl Default for NcmClient {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sanitize_filename_part() {
+        assert_eq!(sanitize_filename_part("周杰伦/费玉清"), "周杰伦／费玉清");
+        assert_eq!(sanitize_filename_part("A/B\0C"), "A／B／C");
+    }
+
+    #[test]
+    fn test_parse_lyrics_lines_various_formats() {
+        let lyrics = vec![
+            "[0:05.1]单字分钟".to_string(),
+            "[00:10.250]三位毫秒".to_string(),
+            "[00:15:30]异常冒号".to_string(),
+            "[00:20.00][01:00.00]多时间戳副歌".to_string(),
+            "无效前缀[00:25.50]中文前导不崩溃".to_string(),
+            "无时间戳行".to_string(),
+        ];
+        let tlyrics = vec!["[00:10.25]Three digit ms translation".to_string()];
+
+        let parsed = parse_lyrics_lines(&lyrics, &tlyrics);
+        assert_eq!(parsed.len(), 7);
+        assert_eq!(parsed[0], (5_100, "单字分钟\n".to_string()));
+        assert_eq!(parsed[1], (10_250, "三位毫秒\n".to_string()));
+        assert_eq!(
+            parsed[2],
+            (10_250, "Three digit ms translation\n".to_string())
+        );
+        assert_eq!(parsed[3], (15_300, "异常冒号\n".to_string()));
+        assert_eq!(parsed[4], (20_000, "多时间戳副歌\n".to_string()));
+        assert_eq!(parsed[5], (25_500, "无效前缀中文前导不崩溃\n".to_string()));
+        assert_eq!(parsed[6], (60_000, "多时间戳副歌\n".to_string()));
     }
 }
