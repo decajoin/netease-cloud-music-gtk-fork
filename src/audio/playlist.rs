@@ -336,6 +336,49 @@ impl PlayList {
         }
     }
 
+    // 插队到当前播放歌曲的下一位（不打断当前播放）。
+    // 返回 true 表示队列原本为空，调用方应立即开始播放该曲目。
+    pub fn insert_next(&mut self, song: SongInfo) -> bool {
+        if self.list.is_empty() {
+            if let LoopsState::Shuffle = self.loops {
+                self.shuffle.push(song.clone());
+            }
+            self.list.push(song);
+            self.position = 0;
+            return true;
+        }
+
+        // 若插队曲目就是当前正在播放的歌曲，保持原位不动
+        if self.current_song().map(|s| s.id) == Some(song.id) {
+            return false;
+        }
+
+        if let LoopsState::Shuffle = self.loops {
+            if let Some(old_idx) = self.shuffle.iter().position(|s| s.id == song.id) {
+                self.shuffle.remove(old_idx);
+                if old_idx < self.position {
+                    self.position -= 1;
+                }
+            }
+            let target_idx = (self.position + 1).min(self.shuffle.len());
+            self.shuffle.insert(target_idx, song.clone());
+
+            if !self.list.iter().any(|s| s.id == song.id) {
+                self.list.push(song);
+            }
+        } else {
+            if let Some(old_idx) = self.list.iter().position(|s| s.id == song.id) {
+                self.list.remove(old_idx);
+                if old_idx < self.position {
+                    self.position -= 1;
+                }
+            }
+            let target_idx = (self.position + 1).min(self.list.len());
+            self.list.insert(target_idx, song);
+        }
+        false
+    }
+
     // 追加歌曲列表到队尾（已存在的歌曲自动跳过），返回实际追加的歌曲
     pub fn append_list(&mut self, mut list: Vec<SongInfo>) -> Vec<SongInfo> {
         let old_len = self.list.len();
@@ -710,5 +753,34 @@ mod tests {
         pl.remove_song(song(3));
         assert_eq!(pl.len(), 2);
         assert_eq!(pl.current_song().unwrap().id, 2);
+    }
+
+    #[test]
+    fn test_insert_next_in_playlist_and_shuffle_modes() {
+        // 空队列插队返回 true，立即可播
+        let mut pl = PlayList::new();
+        pl.set_loops(LoopsState::Playlist);
+        assert!(pl.insert_next(song(1)));
+        assert_eq!(pl.current_song().unwrap().id, 1);
+
+        // 顺序模式：插新歌、提拔队前/队尾已有歌均不打断当前曲目
+        pl.add_list((1..=5).map(song).collect());
+        pl.set_position(2); // current = 3
+        assert!(!pl.insert_next(song(99)));
+        assert_eq!(pl.current_song().unwrap().id, 3);
+        assert_eq!(pl.get_next_song().unwrap().id, 99);
+
+        // 将排在当前歌前面的 song(1) 提拔到下一首
+        assert!(!pl.insert_next(song(1)));
+        assert_eq!(pl.current_song().unwrap().id, 3);
+        assert_eq!(pl.next_song().unwrap().id, 1);
+        assert_eq!(pl.next_song().unwrap().id, 99);
+
+        // 随机模式：插队新歌与提拔已有歌，当前曲目保持不变，下一首必为插队歌
+        pl.set_loops(LoopsState::Shuffle);
+        let cur = pl.current_song().unwrap().id;
+        assert!(!pl.insert_next(song(777)));
+        assert_eq!(pl.current_song().unwrap().id, cur);
+        assert_eq!(pl.next_song().unwrap().id, 777);
     }
 }

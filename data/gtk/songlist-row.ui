@@ -93,6 +93,18 @@
                             </object>
                         </child>
                         <child>
+                            <object class="GtkButton" id="play_next_button">
+                                <property name="halign">end</property>
+                                <property name="valign">center</property>
+                                <property name="icon-name">list-add-symbolic</property>
+                                <property name="tooltip-text" translatable="yes">Play next</property>
+                                <signal name="clicked" handler="play_next_button_clicked_cb" swapped="true" />
+                                <style>
+                                    <class name="flat" />
+                                </style>
+                            </object>
+                        </child>
+                        <child>
                             <object class="GtkButton" id="like_button">
                                 <property name="halign">end</property>
                                 <property name="valign">center</property>

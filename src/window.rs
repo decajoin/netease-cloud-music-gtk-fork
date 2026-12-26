@@ -492,6 +492,21 @@ impl NeteaseCloudMusicGtk4Window {
         player_controls.add_song(song_info);
     }
 
+    pub fn add_play_next(&self, song_info: SongInfo) -> bool {
+        let player_controls = self.imp().player_controls.get();
+        let should_play = player_controls.add_play_next(song_info);
+        if !should_play && self.page_cur_playlist_lyrics_page() {
+            let sis = player_controls.get_list();
+            let si = player_controls
+                .get_current_song()
+                .unwrap_or_else(crate::utils::empty_song_info);
+            let page = self.imp().playlist_lyrics_page.get().unwrap();
+            page.init_page(&sis, si, &self.get_song_likes(&sis));
+            page.bind_current_song(self);
+        }
+        should_play
+    }
+
     pub fn play_from_list(&self, sis: Vec<SongInfo>, song_info: SongInfo) {
         let player_controls = self.imp().player_controls.get();
         let target = player_controls.add_list_and_select(sis, song_info);

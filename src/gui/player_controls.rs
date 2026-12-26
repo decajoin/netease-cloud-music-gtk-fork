@@ -632,6 +632,22 @@ impl PlayerControls {
         self.save_playlist();
     }
 
+    pub fn add_play_next(&self, song: SongInfo) -> bool {
+        let should_play = if let Ok(mut playlist) = self.imp().playlist.lock() {
+            playlist.insert_next(song)
+        } else {
+            false
+        };
+        // 重置预取状态，使当前曲目临近结束时能正确预取刚插队的新曲目
+        self.imp().prefetched_song_id.set(0);
+        if should_play {
+            self.imp().pending_seek_position.set(0);
+            self.imp().restored.set(false);
+        }
+        self.save_playlist();
+        should_play
+    }
+
     pub fn remove_song(&self, song: SongInfo) {
         if let Some(songinfo) = self.get_current_song() {
             if songinfo.id == song.id {

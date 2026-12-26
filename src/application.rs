@@ -106,6 +106,7 @@ pub enum Action {
 
     // play
     AddPlay(SongInfo),
+    AddPlayNext(SongInfo),
     PlayFromList(Vec<SongInfo>, SongInfo),
     PlayNextSong,
     PlayPreviousSong,
@@ -744,6 +745,21 @@ impl NeteaseCloudMusicGtk4Application {
                 window.add_play(song_info.clone());
                 let sender = imp.sender.clone();
                 sender.send_blocking(Action::Play(song_info)).unwrap();
+            }
+            Action::AddPlayNext(song_info) => {
+                let name = song_info.name.clone();
+                let should_play = window.add_play_next(song_info.clone());
+                let sender = imp.sender.clone();
+                if should_play {
+                    sender.send_blocking(Action::Play(song_info)).unwrap();
+                } else {
+                    sender
+                        .send_blocking(Action::AddToast(gettext_f(
+                            "Added [{name}] to play next",
+                            &[("name", &name)],
+                        )))
+                        .unwrap();
+                }
             }
             Action::PlayFromList(sis, song_info) => {
                 window.play_from_list(sis, song_info);

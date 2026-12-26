@@ -113,6 +113,17 @@ impl SonglistRow {
     }
 
     #[template_callback]
+    fn play_next_button_clicked_cb(&self) {
+        if !self.is_activatable() && !self.not_ignore_grey() {
+            return;
+        }
+        let imp = self.imp();
+        let sender = imp.sender.get().unwrap();
+        let si = { imp.song_info.borrow().clone().unwrap() };
+        sender.send_blocking(Action::AddPlayNext(si)).unwrap();
+    }
+
+    #[template_callback]
     fn like_button_clicked_cb(&self) {
         let imp = self.imp();
         let sender = imp.sender.get().unwrap();
@@ -181,6 +192,8 @@ mod imp {
         pub album_label: TemplateChild<Label>,
         #[template_child]
         pub duration_label: TemplateChild<Label>,
+        #[template_child]
+        pub play_next_button: TemplateChild<Button>,
         #[template_child]
         pub like_button: TemplateChild<Button>,
         #[template_child]
