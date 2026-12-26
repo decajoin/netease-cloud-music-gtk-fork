@@ -112,12 +112,11 @@ impl PlayList {
                         song.song_url.clear();
                     }
                     let loops = LoopsState::from_str(&data.loops);
-                    let mut shuffle = data.shuffle;
-                    // 确保 shuffle 列表非空
-                    if shuffle.is_empty() && !data.list.is_empty() {
-                        shuffle = data.list.clone();
-                        fastrand::shuffle(&mut shuffle);
-                    }
+                    let mut shuffle = if loops == LoopsState::Shuffle {
+                        data.shuffle
+                    } else {
+                        Vec::new()
+                    };
                     // 校验 shuffle 与 list 集合一致性，不一致则以 list 为基准重建，避免残留损坏数据
                     if loops == LoopsState::Shuffle && !data.list.is_empty() {
                         let same_set = shuffle.len() == data.list.len()
@@ -221,28 +220,30 @@ impl PlayList {
                 self.shuffle.push(song.clone());
             }
             self.list.push(song);
+            self.position = 0;
             return;
         }
-        if !self.list.contains(&song) {
+        if !self.list.iter().any(|s| s.id == song.id) {
             if let LoopsState::Shuffle = self.loops {
-                self.shuffle.insert(self.position + 1, song.clone())
+                let shuffle_idx = (self.position + 1).min(self.shuffle.len());
+                self.shuffle.insert(shuffle_idx, song.clone());
+                self.list.push(song);
+                self.position = shuffle_idx;
+            } else {
+                let list_idx = (self.position + 1).min(self.list.len());
+                self.list.insert(list_idx, song);
+                self.position = list_idx;
             }
-            self.list.insert(self.position + 1, song);
-            self.position += 1;
         } else if let LoopsState::Shuffle = self.loops {
-            for (i, v) in self.shuffle.iter().enumerate() {
-                if v.id == song.id {
-                    self.position = i;
-                    break;
-                }
+            if let Some(i) = self.shuffle.iter().position(|v| v.id == song.id) {
+                self.position = i;
+            } else {
+                let shuffle_idx = (self.position + 1).min(self.shuffle.len());
+                self.shuffle.insert(shuffle_idx, song);
+                self.position = shuffle_idx;
             }
-        } else {
-            for (i, v) in self.list.iter().enumerate() {
-                if v.id == song.id {
-                    self.position = i;
-                    break;
-                }
-            }
+        } else if let Some(i) = self.list.iter().position(|v| v.id == song.id) {
+            self.position = i;
         }
     }
 
@@ -260,38 +261,52 @@ impl PlayList {
     }
 
     pub fn remove_song(&mut self, song: SongInfo) {
-        if self.list.is_empty() || !self.list.contains(&song) {
+        if self.list.is_empty() || !self.list.iter().any(|s| s.id == song.id) {
             return;
         }
 
-        let mut shuffle_index = 0;
-        let mut list_index = 0;
+        let mut shuffle_index = None;
+        let mut list_index = None;
 
         if let Some(idx) = self.shuffle.iter().position(|s| s.id == song.id) {
             self.shuffle.remove(idx);
-            shuffle_index = idx;
+            shuffle_index = Some(idx);
         }
 
         if let Some(idx) = self.list.iter().position(|s| s.id == song.id) {
             self.list.remove(idx);
-            list_index = idx;
+            list_index = Some(idx);
         }
 
         if let LoopsState::Shuffle = self.loops {
-            if self.position > shuffle_index {
-                self.position -= 1;
+            if let Some(idx) = shuffle_index {
+                if self.position > idx {
+                    self.position -= 1;
+                }
             }
-        } else if self.position > list_index {
-            self.position -= 1;
+            if !self.shuffle.is_empty() && self.position >= self.shuffle.len() {
+                self.position = self.shuffle.len() - 1;
+            }
+        } else {
+            if let Some(idx) = list_index {
+                if self.position > idx {
+                    self.position -= 1;
+                }
+            }
+            if !self.list.is_empty() && self.position >= self.list.len() {
+                self.position = self.list.len() - 1;
+            }
         }
     }
 
     pub fn add_list(&mut self, list: Vec<SongInfo>) {
-        self.list = list.clone();
-        let mut list = list;
+        self.list = list;
         if let LoopsState::Shuffle = self.loops {
-            fastrand::shuffle(&mut list);
-            self.shuffle = list;
+            let mut shuffled = self.list.clone();
+            fastrand::shuffle(&mut shuffled);
+            self.shuffle = shuffled;
+        } else {
+            self.shuffle.clear();
         }
         self.position = 0;
     }
@@ -342,22 +357,34 @@ impl PlayList {
     }
 
     pub fn set_loops(&mut self, loops: LoopsState) {
-        if let LoopsState::Shuffle = loops {
-            // 当前播放歌曲（按当前模式正确定位），不会越界
-            let current = self.current_song().cloned();
-            let mut list = self.list.clone();
-            // 按歌曲 id 查找真实索引再移除，避免用 shuffle 索引误索引 list 导致越界
-            if let Some(song) = &current {
-                if let Some(idx) = list.iter().position(|s| s.id == song.id) {
-                    list.remove(idx);
+        // 先按当前模式取出正在播放的歌曲，再切换到目标模式并保持当前歌曲对齐
+        let current = self.current_song().cloned();
+        match loops {
+            LoopsState::Shuffle => {
+                let mut list = self.list.clone();
+                if let Some(song) = &current {
+                    if let Some(idx) = list.iter().position(|s| s.id == song.id) {
+                        list.remove(idx);
+                    }
+                }
+                fastrand::shuffle(&mut list);
+                if let Some(song) = current {
+                    list.insert(0, song);
+                }
+                self.shuffle = list;
+                self.position = 0;
+            }
+            _ => {
+                if let Some(song) = &current {
+                    if let Some(idx) = self.list.iter().position(|s| s.id == song.id) {
+                        self.position = idx;
+                    } else {
+                        self.position = self.position.min(self.list.len().saturating_sub(1));
+                    }
+                } else {
+                    self.position = self.position.min(self.list.len().saturating_sub(1));
                 }
             }
-            fastrand::shuffle(&mut list);
-            if let Some(song) = current {
-                list.insert(0, song);
-            }
-            self.shuffle = list;
-            self.position = 0;
         }
         self.loops = loops;
     }
@@ -549,5 +576,97 @@ impl std::fmt::Display for LoopsState {
             LoopsState::Playlist => write!(f, "loop"),
             LoopsState::Shuffle => write!(f, "shuffle"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn song(id: u64) -> SongInfo {
+        SongInfo {
+            id,
+            name: format!("song-{id}"),
+            singer: format!("singer-{id}"),
+            album: format!("album-{id}"),
+            album_id: id,
+            duration: 180_000,
+            ..crate::utils::empty_song_info()
+        }
+    }
+
+    #[test]
+    fn test_switch_loops_preserves_current_song_and_order() {
+        let mut pl = PlayList::new();
+        pl.set_loops(LoopsState::Playlist);
+        pl.add_list((1..=10).map(song).collect());
+        pl.set_position(4); // id = 5
+        assert_eq!(pl.current_song().unwrap().id, 5);
+
+        // Playlist -> Shuffle: 当前歌曲保持 id=5 且排在 shuffle[0]
+        pl.set_loops(LoopsState::Shuffle);
+        assert_eq!(pl.current_song().unwrap().id, 5);
+        assert_eq!(pl.len(), 10);
+
+        // 在 Shuffle 下切一首随机歌
+        let shuffled_next = pl.next_song().unwrap().id;
+        assert_ne!(shuffled_next, 5);
+
+        // Shuffle -> Track: 当前歌曲不变，且单曲循环下一首仍是同一首
+        pl.set_loops(LoopsState::Track);
+        assert_eq!(pl.current_song().unwrap().id, shuffled_next);
+        assert_eq!(pl.next_song().unwrap().id, shuffled_next);
+
+        // Track -> Playlist: 位置对齐到 list 中的真实下标，下一首为 list 顺序的下一首
+        pl.set_loops(LoopsState::Playlist);
+        assert_eq!(pl.current_song().unwrap().id, shuffled_next);
+        let expected_next = if shuffled_next == 10 {
+            1
+        } else {
+            shuffled_next + 1
+        };
+        assert_eq!(pl.next_song().unwrap().id, expected_next);
+    }
+
+    #[test]
+    fn test_add_list_in_non_shuffle_clears_stale_shuffle() {
+        let mut pl = PlayList::new();
+        pl.set_loops(LoopsState::Shuffle);
+        pl.add_list((1..=20).map(song).collect());
+        assert_eq!(pl.len(), 20);
+
+        pl.set_loops(LoopsState::Playlist);
+        pl.add_list((100..=102).map(song).collect());
+        assert_eq!(pl.len(), 3);
+
+        // 再次切回随机模式时，不能出现旧的 20 首歌
+        pl.set_loops(LoopsState::Shuffle);
+        assert_eq!(pl.len(), 3);
+        for _ in 0..3 {
+            let id = pl.current_song().unwrap().id;
+            assert!((100..=102).contains(&id));
+            pl.next_song();
+        }
+    }
+
+    #[test]
+    fn test_add_song_dedup_by_id_and_remove_last() {
+        let mut pl = PlayList::new();
+        pl.set_loops(LoopsState::Playlist);
+        pl.add_list((1..=3).map(song).collect());
+        pl.set_position(2); // id=3
+
+        // song_url 不同但 id 相同，不应重复插入
+        let mut s2 = song(2);
+        s2.song_url = "https://example.com/2.mp3".to_string();
+        pl.add_song(s2);
+        assert_eq!(pl.len(), 3);
+        assert_eq!(pl.current_song().unwrap().id, 2);
+
+        // 删除队尾元素不越界
+        pl.set_position(2);
+        pl.remove_song(song(3));
+        assert_eq!(pl.len(), 2);
+        assert_eq!(pl.current_song().unwrap().id, 2);
     }
 }

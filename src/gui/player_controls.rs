@@ -79,7 +79,11 @@ impl PlayerControls {
         let loop_state = settings.string("repeat-variant");
         let loop_state = LoopsState::from_str(loop_state.as_str());
 
-        self.set_loops(loop_state);
+        if self.property::<LoopsState>("loops") == loop_state {
+            self.sync_loops_state(loop_state);
+        } else {
+            self.set_loops(loop_state);
+        }
         self.set_volume(if settings.boolean("mute-start") {
             0.0
         } else {
@@ -566,6 +570,7 @@ impl PlayerControls {
         }
         // 用户选择了新歌曲，清除恢复时保存的播放进度
         self.imp().pending_seek_position.set(0);
+        self.imp().restored.set(false);
         self.save_playlist();
     }
 
@@ -601,6 +606,7 @@ impl PlayerControls {
         }
         // 用户选择了新歌单，清除恢复时保存的播放进度
         self.imp().pending_seek_position.set(0);
+        self.imp().restored.set(false);
         self.save_playlist();
     }
 
@@ -921,41 +927,48 @@ impl PlayerControls {
             }
             "loops" => {
                 let value = self.property::<LoopsState>("loops");
-                let switch: gtk::CheckButton = match value {
-                    LoopsState::Shuffle => imp.shuffle_button.get(),
-                    LoopsState::None => imp.none_button.get(),
-                    LoopsState::Track => imp.one_button.get(),
-                    LoopsState::Playlist => imp.loop_button.get(),
-                };
-                if !switch.is_active() {
-                    switch.set_active(true);
-                }
-
-                if let Some(mpris) = imp.mpris.get() {
-                    crate::MAINCONTEXT.spawn_local_with_priority(
-                        Priority::LOW,
-                        clone!(
-                            #[weak]
-                            mpris,
-                            async move {
-                                if let Err(err) = mpris.set_loop_status(value).await {
-                                    warn!("设置 MPRIS 循环状态失败: {err:?}");
-                                }
-                            }
-                        ),
-                    );
-                }
-
-                if let Ok(mut playlist) = imp.playlist.lock() {
-                    playlist.set_loops(value);
-                }
-
-                self.settings()
-                    .set_string("repeat-variant", value.to_string().as_str())
-                    .unwrap();
+                self.sync_loops_state(value);
             }
             _ => (),
         }
+    }
+
+    fn sync_loops_state(&self, value: LoopsState) {
+        let imp = self.imp();
+        let (switch, icon_name) = match value {
+            LoopsState::Shuffle => (imp.shuffle_button.get(), "media-playlist-shuffle-symbolic"),
+            LoopsState::None => (imp.none_button.get(), "media-playlist-consecutive-symbolic"),
+            LoopsState::Track => (imp.one_button.get(), "media-playlist-repeat-song-symbolic"),
+            LoopsState::Playlist => (imp.loop_button.get(), "media-playlist-repeat-symbolic"),
+        };
+        imp.repeat_image.set_icon_name(Some(icon_name));
+        if !switch.is_active() {
+            switch.set_active(true);
+        }
+
+        if let Some(mpris) = imp.mpris.get() {
+            crate::MAINCONTEXT.spawn_local_with_priority(
+                Priority::LOW,
+                clone!(
+                    #[weak]
+                    mpris,
+                    async move {
+                        if let Err(err) = mpris.set_loop_status(value).await {
+                            warn!("设置 MPRIS 循环状态失败: {err:?}");
+                        }
+                    }
+                ),
+            );
+        }
+
+        if let Ok(mut playlist) = imp.playlist.lock() {
+            playlist.set_loops(value);
+        }
+
+        self.settings()
+            .set_string("repeat-variant", value.to_string().as_str())
+            .unwrap();
+        self.save_playlist();
     }
 }
 
@@ -1273,35 +1286,39 @@ mod imp {
         }
 
         #[template_callback]
-        fn repeat_none_cb(&self) {
-            self.repeat_image
-                .set_icon_name(Some("media-playlist-consecutive-symbolic"));
-
+        fn repeat_none_cb(&self, button: CheckButton) {
+            if !button.is_active() {
+                return;
+            }
             self.obj().set_loops(LoopsState::None);
+            self.repeat_menu_button.popdown();
         }
 
         #[template_callback]
-        fn repeat_one_cb(&self) {
-            self.repeat_image
-                .set_icon_name(Some("media-playlist-repeat-song-symbolic"));
-
+        fn repeat_one_cb(&self, button: CheckButton) {
+            if !button.is_active() {
+                return;
+            }
             self.obj().set_loops(LoopsState::Track);
+            self.repeat_menu_button.popdown();
         }
 
         #[template_callback]
-        fn repeat_loop_cb(&self) {
-            self.repeat_image
-                .set_icon_name(Some("media-playlist-repeat-symbolic"));
-
+        fn repeat_loop_cb(&self, button: CheckButton) {
+            if !button.is_active() {
+                return;
+            }
             self.obj().set_loops(LoopsState::Playlist);
+            self.repeat_menu_button.popdown();
         }
 
         #[template_callback]
-        fn repeat_shuffle_cb(&self) {
-            self.repeat_image
-                .set_icon_name(Some("media-playlist-shuffle-symbolic"));
-
+        fn repeat_shuffle_cb(&self, button: CheckButton) {
+            if !button.is_active() {
+                return;
+            }
             self.obj().set_loops(LoopsState::Shuffle);
+            self.repeat_menu_button.popdown();
         }
 
         #[template_callback]

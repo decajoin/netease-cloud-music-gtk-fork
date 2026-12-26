@@ -1037,6 +1037,9 @@ impl NeteaseCloudMusicGtk4Window {
 
     #[template_callback]
     fn search_song_cb(&self, check: CheckButton) {
+        if !check.is_active() {
+            return;
+        }
         let menu = self.imp().search_menu.get();
         menu.set_label(&check.label().unwrap());
         self.set_property("search-type", SearchType::Song);
@@ -1044,6 +1047,9 @@ impl NeteaseCloudMusicGtk4Window {
 
     #[template_callback]
     fn search_singer_cb(&self, check: CheckButton) {
+        if !check.is_active() {
+            return;
+        }
         let menu = self.imp().search_menu.get();
         menu.set_label(&check.label().unwrap());
         self.set_property("search-type", SearchType::Singer);
@@ -1051,6 +1057,9 @@ impl NeteaseCloudMusicGtk4Window {
 
     #[template_callback]
     fn search_album_cb(&self, check: CheckButton) {
+        if !check.is_active() {
+            return;
+        }
         let menu = self.imp().search_menu.get();
         menu.set_label(&check.label().unwrap());
         self.set_property("search-type", SearchType::Album);
@@ -1058,6 +1067,9 @@ impl NeteaseCloudMusicGtk4Window {
 
     #[template_callback]
     fn search_lyrics_cb(&self, check: CheckButton) {
+        if !check.is_active() {
+            return;
+        }
         let menu = self.imp().search_menu.get();
         menu.set_label(&check.label().unwrap());
         self.set_property("search-type", SearchType::Lyrics);
@@ -1065,6 +1077,9 @@ impl NeteaseCloudMusicGtk4Window {
 
     #[template_callback]
     fn search_songlist_cb(&self, check: CheckButton) {
+        if !check.is_active() {
+            return;
+        }
         let menu = self.imp().search_menu.get();
         menu.set_label(&check.label().unwrap());
         self.set_property("search-type", SearchType::SongList);
