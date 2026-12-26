@@ -107,6 +107,7 @@ pub enum Action {
 
     // play
     AddPlay(SongInfo),
+    PlayFromList(Vec<SongInfo>, SongInfo),
     PlayNextSong,
     PlayPreviousSong,
     Play(SongInfo),
@@ -745,6 +746,9 @@ impl NeteaseCloudMusicGtk4Application {
                 window.add_play(song_info.clone());
                 let sender = imp.sender.clone();
                 sender.send_blocking(Action::Play(song_info)).unwrap();
+            }
+            Action::PlayFromList(sis, song_info) => {
+                window.play_from_list(sis, song_info);
             }
             Action::PlayNextSong => {
                 window.play_next();

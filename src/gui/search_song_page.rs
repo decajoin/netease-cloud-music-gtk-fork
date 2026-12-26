@@ -65,6 +65,15 @@ impl SearchSongPage {
                 imp.songs_list.set_property("no-act-album", false);
             }
         }
+        let play_from_list = matches!(
+            search_type,
+            SearchType::DailyRec
+                | SearchType::Heartbeat
+                | SearchType::CloudDisk
+                | SearchType::SingerSongs
+        );
+        imp.songs_list.set_property("play-from-list", play_from_list);
+
         self.set_property("offset", 0);
         self.set_property("keyword", keyword);
         self.set_property("search-type", search_type);

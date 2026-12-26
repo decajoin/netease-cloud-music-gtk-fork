@@ -79,7 +79,18 @@ impl SongListView {
                 move |row| {
                     if row.is_activatable() || row.not_ignore_grey() {
                         row.switch_image(true);
-                        sender.send_blocking(Action::AddPlay(si.clone())).unwrap();
+                        if s.property::<bool>("play-from-list") {
+                            let list = s.get_visible_songinfo_list();
+                            if !list.is_empty() {
+                                sender
+                                    .send_blocking(Action::PlayFromList(list, si.clone()))
+                                    .unwrap();
+                            } else {
+                                sender.send_blocking(Action::AddPlay(si.clone())).unwrap();
+                            }
+                        } else {
+                            sender.send_blocking(Action::AddPlay(si.clone())).unwrap();
+                        }
                         s.emit_row_activated(row);
                     }
                 }
@@ -221,6 +232,7 @@ mod imp {
         no_act_like: Cell<bool>,
         no_act_album: Cell<bool>,
         no_act_remove: Cell<bool>,
+        play_from_list: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -296,6 +308,7 @@ mod imp {
                     ParamSpecBoolean::builder("no-act-like").build(),
                     ParamSpecBoolean::builder("no-act-album").build(),
                     ParamSpecBoolean::builder("no-act-remove").build(),
+                    ParamSpecBoolean::builder("play-from-list").build(),
                     ParamSpecInt::builder("clamp-margin-top").build(),
                     ParamSpecInt::builder("clamp-margin-bottom").build(),
                     ParamSpecInt::builder("clamp-maximum-size").build(),
@@ -318,6 +331,10 @@ mod imp {
                 "no-act-remove" => {
                     let val = value.get().unwrap();
                     self.no_act_remove.replace(val);
+                }
+                "play-from-list" => {
+                    let val = value.get().unwrap();
+                    self.play_from_list.replace(val);
                 }
                 "clamp-margin-top" => {
                     let val = value.get().unwrap();
@@ -344,6 +361,7 @@ mod imp {
                 "no-act-like" => self.no_act_like.get().to_value(),
                 "no-act-album" => self.no_act_album.get().to_value(),
                 "no-act-remove" => self.no_act_remove.get().to_value(),
+                "play-from-list" => self.play_from_list.get().to_value(),
                 "clamp-margin-top" => self.adw_clamp.margin_top().to_value(),
                 "clamp-margin-bottom" => self.adw_clamp.margin_bottom().to_value(),
                 "clamp-maximum-size" => self.adw_clamp.maximum_size().to_value(),

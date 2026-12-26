@@ -486,6 +486,13 @@ impl NeteaseCloudMusicGtk4Window {
         player_controls.add_song(song_info);
     }
 
+    pub fn play_from_list(&self, sis: Vec<SongInfo>, song_info: SongInfo) {
+        let player_controls = self.imp().player_controls.get();
+        let target = player_controls.add_list_and_select(sis, song_info);
+        let sender = self.imp().sender.get().unwrap();
+        sender.send_blocking(Action::Play(target)).unwrap();
+    }
+
     pub fn remove_from_playlist(&self, song_info: SongInfo) {
         let player_controls = self.imp().player_controls.get();
         player_controls.remove_song(song_info);

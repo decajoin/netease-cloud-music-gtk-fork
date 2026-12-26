@@ -610,6 +610,33 @@ impl PlayerControls {
         self.save_playlist();
     }
 
+    pub fn add_list_and_select(&self, list: Vec<SongInfo>, song: SongInfo) -> SongInfo {
+        let settings = self.settings();
+        let not_ignore_grey: bool = settings.get("not-ignore-grey");
+        let mut list: Vec<SongInfo> = if not_ignore_grey {
+            list
+        } else {
+            list.into_iter()
+                .filter(|si| si.copyright.playable() || si.id == song.id)
+                .collect()
+        };
+        if !list.iter().any(|si| si.id == song.id) {
+            list.push(song.clone());
+        }
+
+        let selected = if let Ok(mut playlist) = self.imp().playlist.lock() {
+            playlist.add_list_and_select(list, song.id);
+            playlist.current_song().cloned().unwrap_or(song)
+        } else {
+            song
+        };
+        // 用户选择了新歌单，清除恢复时保存的播放进度
+        self.imp().pending_seek_position.set(0);
+        self.imp().restored.set(false);
+        self.save_playlist();
+        selected
+    }
+
     // 心动模式开启/关闭时更新按钮状态（开启红心高亮）
     pub fn set_heartbeat_active(&self, active: bool) {
         if active {

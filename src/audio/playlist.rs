@@ -311,6 +311,31 @@ impl PlayList {
         self.position = 0;
     }
 
+    // 替换播放列表并定位到指定 song_id（随机模式下将其置为队首，其余洗牌）
+    pub fn add_list_and_select(&mut self, list: Vec<SongInfo>, song_id: u64) {
+        self.list = list;
+        if let LoopsState::Shuffle = self.loops {
+            let mut shuffled = self.list.clone();
+            let selected = shuffled
+                .iter()
+                .position(|s| s.id == song_id)
+                .map(|idx| shuffled.remove(idx));
+            fastrand::shuffle(&mut shuffled);
+            if let Some(song) = selected {
+                shuffled.insert(0, song);
+            }
+            self.shuffle = shuffled;
+            self.position = 0;
+        } else {
+            self.shuffle.clear();
+            self.position = self
+                .list
+                .iter()
+                .position(|s| s.id == song_id)
+                .unwrap_or(0);
+        }
+    }
+
     // 追加歌曲列表到队尾（已存在的歌曲自动跳过），返回实际追加的歌曲
     pub fn append_list(&mut self, mut list: Vec<SongInfo>) -> Vec<SongInfo> {
         let old_len = self.list.len();
@@ -626,6 +651,23 @@ mod tests {
             shuffled_next + 1
         };
         assert_eq!(pl.next_song().unwrap().id, expected_next);
+    }
+
+    #[test]
+    fn test_add_list_and_select_in_both_modes() {
+        let mut pl = PlayList::new();
+        pl.set_loops(LoopsState::Playlist);
+        pl.add_list_and_select((1..=5).map(song).collect(), 3);
+        assert_eq!(pl.current_song().unwrap().id, 3);
+        assert_eq!(pl.next_song().unwrap().id, 4);
+
+        // 随机模式下点击第 4 首：立即选中第 4 首，且包含全部 5 首歌
+        pl.set_loops(LoopsState::Shuffle);
+        pl.add_list_and_select((10..=14).map(song).collect(), 13);
+        assert_eq!(pl.current_song().unwrap().id, 13);
+        assert_eq!(pl.len(), 5);
+        let next_id = pl.next_song().unwrap().id;
+        assert!((10..=14).contains(&next_id) && next_id != 13);
     }
 
     #[test]
