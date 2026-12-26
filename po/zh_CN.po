@@ -714,5 +714,17 @@ msgstr "查看歌手"
 msgid "Artist not found!"
 msgstr "未找到该歌手！"
 
+#: data/gtk/my-page.ui src/application.rs
+msgid "Personal FM"
+msgstr "私人 FM"
+
+#: data/gtk/player-controls.ui
+msgid "Not interested (Skip)"
+msgstr "不喜欢并跳过"
+
+#: src/application.rs
+msgid "Skipped [{name}]"
+msgstr "已跳过 [{name}]，减少此类推荐"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

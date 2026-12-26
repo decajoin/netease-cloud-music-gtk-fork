@@ -663,6 +663,29 @@ impl NeteaseCloudMusicGtk4Window {
         player_controls.set_heartbeat_active(active);
     }
 
+    // 私人 FM 开启/关闭时同步垃圾桶按钮可见性
+    pub fn set_personal_fm_active(&self, active: bool) {
+        let player_controls = self.imp().player_controls.get();
+        player_controls.set_personal_fm_active(active);
+    }
+
+    // 私人 FM 跳过不喜欢歌曲并刷新播放列表页（若当前停留在列表页）
+    pub fn fm_trash_current(&self, song: SongInfo) -> Option<SongInfo> {
+        let player_controls = self.imp().player_controls.get();
+        let next = player_controls.fm_trash_current(song);
+        if self.page_cur_playlist_lyrics_page() {
+            let sis = player_controls.get_list();
+            let si = next
+                .clone()
+                .or_else(|| player_controls.get_current_song())
+                .unwrap_or_else(crate::utils::empty_song_info);
+            let page = self.imp().playlist_lyrics_page.get().unwrap();
+            page.init_page(&sis, si, &self.get_song_likes(&sis));
+            page.bind_current_song(self);
+        }
+        next
+    }
+
     // 根据 song_id 定位播放位置（心动模式追加续播前使用）
     pub fn sync_playlist_position(&self, song_id: u64) {
         let player_controls = self.imp().player_controls.get();

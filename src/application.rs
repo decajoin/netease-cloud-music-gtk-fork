@@ -43,6 +43,16 @@ pub type ActionCallback<Targ = ()> = Arc<dyn ActionCallbackTr<Targ>>;
 static FAVORITE_PLAYLIST_ID: Lazy<Mutex<Option<(u64, u64)>>> = Lazy::new(|| Mutex::new(None));
 // 心动模式开启状态，true 表示已开启，再次点击则关闭
 pub(crate) static HEARTBEAT_ACTIVE: Lazy<Mutex<bool>> = Lazy::new(|| Mutex::new(false));
+// 私人 FM 开启状态，true 表示正在播放私人 FM（与心动模式互斥）
+pub(crate) static PERSONAL_FM_ACTIVE: Lazy<Mutex<bool>> = Lazy::new(|| Mutex::new(false));
+
+fn exit_personal_fm(window: &NeteaseCloudMusicGtk4Window) {
+    let mut active = PERSONAL_FM_ACTIVE.lock().unwrap();
+    if *active {
+        *active = false;
+        window.set_personal_fm_active(false);
+    }
+}
 
 // 心动模式追加推荐的来源：列表循环（播完最后一首）或列表播完（不循环模式）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +113,10 @@ pub enum Action {
     Moved(SongInfo),
     // 心动模式播放完时扩展推荐（参考歌曲，追加来源）
     HeartbeatExtend(SongInfo, HeartbeatExtendMode),
+    // 私人 FM：启动 / 自动续推下一批 / 垃圾桶不喜欢并跳过
+    StartPersonalFm,
+    PersonalFmExtend,
+    FmTrash(SongInfo),
 
     // play
     AddPlay(SongInfo),
@@ -751,6 +765,7 @@ impl NeteaseCloudMusicGtk4Application {
                 }
             }
             Action::AddPlay(song_info) => {
+                exit_personal_fm(&window);
                 window.add_play(song_info.clone());
                 let sender = imp.sender.clone();
                 sender.send_blocking(Action::Play(song_info)).unwrap();
@@ -771,6 +786,7 @@ impl NeteaseCloudMusicGtk4Application {
                 }
             }
             Action::PlayFromList(sis, song_info) => {
+                exit_personal_fm(&window);
                 window.play_from_list(sis, song_info);
             }
             Action::PlayNextSong => {
@@ -1009,6 +1025,7 @@ impl NeteaseCloudMusicGtk4Application {
                 });
             }
             Action::AddPlayList(sis, is_play) => {
+                exit_personal_fm(&window);
                 window.add_playlist(sis, is_play);
             }
             Action::PlayListStart => {
@@ -1106,6 +1123,7 @@ impl NeteaseCloudMusicGtk4Application {
                 });
             }
             Action::Moved(si) => {
+                exit_personal_fm(&window);
                 let sender = imp.sender.clone();
                 MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
                     // toggle：已开启则直接关闭，不再拉取/追加
@@ -1208,6 +1226,113 @@ impl NeteaseCloudMusicGtk4Application {
                                 playlist_restart(&window, &sender).await;
                             }
                         }
+                    }
+                });
+            }
+            Action::StartPersonalFm => {
+                let sender = imp.sender.clone();
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    if window.get_uid() == 0 {
+                        sender
+                            .send(Action::AddToast(gettext("Please log in first!")))
+                            .await
+                            .unwrap();
+                        return;
+                    }
+                    match ncmapi.client.personal_fm().await {
+                        Ok(songs) if !songs.is_empty() => {
+                            debug!("获取私人 FM：{:?}", songs);
+                            *HEARTBEAT_ACTIVE.lock().unwrap() = false;
+                            window.set_heartbeat_active(false);
+                            *PERSONAL_FM_ACTIVE.lock().unwrap() = true;
+                            window.set_personal_fm_active(true);
+                            window.add_playlist(songs, true);
+                            sender
+                                .send(Action::AddToast(gettext("Personal FM")))
+                                .await
+                                .unwrap();
+                        }
+                        Ok(_) => {
+                            sender
+                                .send(Action::AddToast(gettext("No playable songs found！")))
+                                .await
+                                .unwrap();
+                        }
+                        Err(err) => {
+                            error!("获取私人 FM 失败: {:?}", err);
+                            sender
+                                .send(Action::AddToast(gettext(
+                                    "Request for interface failed, please try again!",
+                                )))
+                                .await
+                                .unwrap();
+                        }
+                    }
+                });
+            }
+            Action::PersonalFmExtend => {
+                let sender = imp.sender.clone();
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    if !*PERSONAL_FM_ACTIVE.lock().unwrap() || window.get_uid() == 0 {
+                        return;
+                    }
+                    // 若首批全部与已有队列重复，最多再拉一次避免卡住
+                    for attempt in 0..2 {
+                        match ncmapi.client.personal_fm().await {
+                            Ok(mut songs) if !songs.is_empty() => {
+                                let fallback = songs.first().cloned();
+                                let appended = window.append_playlist(&mut songs);
+                                if let Some(first) = appended.first() {
+                                    window.sync_playlist_position(first.id);
+                                    sender.send(Action::Play(first.to_owned())).await.unwrap();
+                                    return;
+                                }
+                                if attempt == 1 {
+                                    // 两次仍全部重复则直接播返回的第一首
+                                    if let Some(first) = fallback {
+                                        window.sync_playlist_position(first.id);
+                                        sender.send(Action::Play(first)).await.unwrap();
+                                        return;
+                                    }
+                                }
+                            }
+                            Ok(_) => break,
+                            Err(err) => {
+                                error!("续推私人 FM 失败: {:?}", err);
+                                break;
+                            }
+                        }
+                    }
+                    sender
+                        .send(Action::AddToast(gettext(
+                            "Request for interface failed, please try again!",
+                        )))
+                        .await
+                        .unwrap();
+                });
+            }
+            Action::FmTrash(song_info) => {
+                let sender = imp.sender.clone();
+                let song_name = song_info.name.clone();
+                let song_id = song_info.id;
+                // 先在本地立刻跳过并切到下一首/拉取新 FM，操作零延迟
+                if let Some(next_song) = window.fm_trash_current(song_info) {
+                    sender.send_blocking(Action::Play(next_song)).unwrap();
+                } else {
+                    sender.send_blocking(Action::PersonalFmExtend).unwrap();
+                }
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    let ok = ncmapi.client.fm_trash(song_id).await;
+                    if ok {
+                        sender
+                            .send(Action::AddToast(gettext_f(
+                                "Skipped [{name}]",
+                                &[("name", &song_name)],
+                            )))
+                            .await
+                            .unwrap();
+                    } else {
+                        warn!("fm_trash 上报失败: song_id={}", song_id);
                     }
                 });
             }

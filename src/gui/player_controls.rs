@@ -19,7 +19,7 @@ use ncm_api::{SongInfo, SongList, SongQuality};
 use once_cell::sync::*;
 
 use crate::{
-    application::{Action, HEARTBEAT_ACTIVE, HeartbeatExtendMode},
+    application::{Action, HEARTBEAT_ACTIVE, HeartbeatExtendMode, PERSONAL_FM_ACTIVE},
     audio::*,
     model::ImageDownloadImpl,
     path::CACHE,
@@ -769,6 +769,28 @@ impl PlayerControls {
         }
     }
 
+    // 私人 FM 开启/关闭时同步垃圾桶按钮可见性
+    pub fn set_personal_fm_active(&self, active: bool) {
+        self.imp().fm_trash_button.get().set_visible(active);
+    }
+
+    // 私人 FM 跳过不喜欢歌曲：移除该曲并决定直接播下一首或请求续推
+    pub fn fm_trash_current(&self, song: SongInfo) -> Option<SongInfo> {
+        let mut next_to_play = None;
+        if let Ok(mut playlist) = self.imp().playlist.lock() {
+            let cur_pos = playlist.get_position();
+            let old_len = playlist.len();
+            playlist.remove_song(song);
+            // 若原位置后还有剩余曲目，直接定位并播当前位置的新曲目；否则返回 None 由上层拉取新一批 FM
+            if !playlist.is_empty() && cur_pos + 1 < old_len {
+                next_to_play = playlist.current_song().cloned();
+            }
+        }
+        self.imp().prefetched_song_id.set(0);
+        self.save_playlist();
+        next_to_play
+    }
+
     // 追加歌曲到播放列表末尾（过滤灰歌，去重），返回实际追加的歌曲
     pub fn append_list(&self, list: &mut Vec<SongInfo>) -> Vec<SongInfo> {
         let not_ignore_grey: bool = self.settings().get("not-ignore-grey");
@@ -1235,6 +1257,8 @@ mod imp {
         pub loop_button: TemplateChild<CheckButton>,
         #[template_child(id = "shuffle")]
         pub shuffle_button: TemplateChild<CheckButton>,
+        #[template_child(id = "fm_trash_button")]
+        pub fm_trash_button: TemplateChild<Button>,
         #[template_child(id = "moved_button")]
         pub moved_button: TemplateChild<Button>,
         #[template_child(id = "like_button")]
@@ -1367,6 +1391,14 @@ mod imp {
             } else {
                 (LoopsState::None, 0, 0)
             };
+            // 私人 FM 模式：播到队尾时自动拉取下一批私人 FM 推荐（单曲循环除外）
+            if *PERSONAL_FM_ACTIVE.lock().unwrap()
+                && loops != LoopsState::Track
+                && (len == 0 || pos_before + 1 >= len)
+            {
+                sender.send_blocking(Action::PersonalFmExtend).unwrap();
+                return;
+            }
             // 心动模式 + 列表循环播到最后一首：不回绕，追加新的心动歌曲后继续播放
             if *HEARTBEAT_ACTIVE.lock().unwrap()
                 && loops == LoopsState::Playlist
@@ -1419,6 +1451,16 @@ mod imp {
             self.scale_value.set(value);
 
             Propagation::Proceed
+        }
+
+        #[template_callback]
+        fn fm_trash_button_cb(&self) {
+            let sender = self.sender.get().unwrap().clone();
+            if let Ok(playlist) = self.playlist.lock() {
+                if let Some(song_info) = playlist.current_song().cloned() {
+                    sender.send_blocking(Action::FmTrash(song_info)).unwrap();
+                }
+            }
         }
 
         #[template_callback]

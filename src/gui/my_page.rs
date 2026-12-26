@@ -104,6 +104,12 @@ mod imp {
         }
 
         #[template_callback]
+        fn personal_fm_cb(&self) {
+            let sender = self.sender.get().unwrap();
+            sender.send_blocking(Action::StartPersonalFm).unwrap();
+        }
+
+        #[template_callback]
         fn heartbeat_cb(&self) {
             let sender = self.sender.get().unwrap();
             sender.send_blocking(Action::ToMyPageHeartbeat).unwrap();
