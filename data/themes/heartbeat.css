@@ -1,3 +1,20 @@
 .heartbeat-active {
     color: #e5484d;
 }
+
+.quality-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 0px 5px;
+    border-radius: 4px;
+    border: 1px solid currentColor;
+    opacity: 0.85;
+}
+
+.quality-hifi {
+    color: #e5a50a;
+}
+
+.quality-master {
+    color: #e5484d;
+}

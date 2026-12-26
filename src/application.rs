@@ -826,10 +826,13 @@ impl NeteaseCloudMusicGtk4Application {
                         }
                     });
                 } else {
-                    let song_info = SongInfo {
+                    let mut song_info = SongInfo {
                         song_url: format!("file://{}", path.to_str().unwrap().to_owned()),
                         ..song_info
                     };
+                    if song_info.quality.actual.is_none() {
+                        song_info.quality.actual = Some(NcmClient::get_quality(music_rate));
+                    }
                     sender.send_blocking(Action::PlayStart(song_info)).unwrap();
                 }
             }

@@ -629,5 +629,37 @@ msgstr "下一首播放"
 msgid "Added [{name}] to play next"
 msgstr "已将 [{name}] 添加到下一首播放"
 
+#: src/gui/player_controls.rs
+msgid "128k"
+msgstr "标准"
+
+#: src/gui/player_controls.rs
+msgid "192k"
+msgstr "较高"
+
+#: src/gui/player_controls.rs
+msgid "HQ"
+msgstr "极高"
+
+#: src/gui/player_controls.rs
+msgid "SQ"
+msgstr "无损"
+
+#: src/gui/player_controls.rs
+msgid "Hi-Res"
+msgstr "Hi-Res"
+
+#: src/gui/player_controls.rs
+msgid "SA"
+msgstr "臻音"
+
+#: src/gui/player_controls.rs
+msgid "Vivid"
+msgstr "全景声"
+
+#: src/gui/player_controls.rs
+msgid "Master"
+msgstr "母带"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

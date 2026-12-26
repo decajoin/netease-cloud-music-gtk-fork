@@ -15,7 +15,7 @@ use gstreamer_play::{prelude::ElementExt, *};
 use gtk::{CompositeTemplate, GestureClick, glib, prelude::*, subclass::prelude::*, *};
 use log::*;
 use mpris_server::PlaybackStatus;
-use ncm_api::{SongInfo, SongList};
+use ncm_api::{SongInfo, SongList, SongQuality};
 use once_cell::sync::*;
 
 use crate::{
@@ -238,6 +238,8 @@ impl PlayerControls {
         let artist_label = imp.artist_label.get();
         artist_label.set_label(&song_info.singer);
 
+        self.update_quality_badge(song_info.quality.actual.or(song_info.quality.selected));
+
         let volume = self.property("volume");
         if let Some(mpris) = imp.mpris.get() {
             crate::MAINCONTEXT.spawn_local_with_priority(
@@ -438,6 +440,24 @@ impl PlayerControls {
             .unwrap_or_else(|| self.imp().seek_scale.value() as i64);
         let target = (current + offset_usec).max(0) as u64;
         self.seek_to(target);
+    }
+
+    pub fn update_quality_badge(&self, quality: Option<SongQuality>) {
+        let badge = self.imp().quality_badge.get();
+        badge.remove_css_class("quality-hifi");
+        badge.remove_css_class("quality-master");
+
+        let Some(q) = quality else {
+            badge.set_visible(false);
+            return;
+        };
+        let (label, tooltip, extra_class) = quality_badge_meta(q);
+        badge.set_label(&gettext(label));
+        badge.set_tooltip_text(Some(tooltip));
+        if let Some(cls) = extra_class {
+            badge.add_css_class(cls);
+        }
+        badge.set_visible(true);
     }
 
     pub fn raise_window(&self) {
@@ -1155,6 +1175,8 @@ mod imp {
         #[template_child]
         pub artist_label: TemplateChild<Label>,
         #[template_child]
+        pub quality_badge: TemplateChild<Label>,
+        #[template_child]
         pub seek_scale: TemplateChild<Scale>,
         #[template_child]
         pub progress_time_label: TemplateChild<Label>,
@@ -1546,6 +1568,19 @@ mod imp {
     }
     impl WidgetImpl for PlayerControls {}
     impl BoxImpl for PlayerControls {}
+}
+
+fn quality_badge_meta(quality: SongQuality) -> (&'static str, &'static str, Option<&'static str>) {
+    match quality {
+        SongQuality::Standard => ("128k", "Standard (标准)", None),
+        SongQuality::Higher => ("192k", "Higher (较高)", None),
+        SongQuality::Extreme => ("HQ", "Extreme (极高)", None),
+        SongQuality::Lossless => ("SQ", "Lossless SQ (无损)", Some("quality-hifi")),
+        SongQuality::HiRes => ("Hi-Res", "Hi-Res HR (高解析)", Some("quality-hifi")),
+        SongQuality::Surround => ("SA", "Surround SA (高清臻音)", Some("quality-master")),
+        SongQuality::AudioVivid => ("Vivid", "Audio Vivid (臻音全景声)", Some("quality-master")),
+        SongQuality::Master => ("Master", "Master (超清母带)", Some("quality-master")),
+    }
 }
 
 fn load_css() {
