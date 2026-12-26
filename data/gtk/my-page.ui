@@ -52,7 +52,7 @@
                                 <property name="orientation">vertical</property>
                                 <child>
                                     <object class="AdwAvatar">
-                                        <property name="icon-name">radio-symbolic</property>
+                                        <property name="icon-name">personal-fm-symbolic</property>
                                         <property name="size">100</property>
                                         <child>
                                             <object class="GtkGestureClick">

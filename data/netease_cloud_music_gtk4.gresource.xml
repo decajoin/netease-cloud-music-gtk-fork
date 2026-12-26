@@ -26,5 +26,6 @@
     </gresource>
     <gresource prefix="/com/gitee/gmg137/NeteaseCloudMusicGtk4/icons/symbolic/apps/">
         <file preprocess="xml-stripblanks" alias="logo-symbolic.svg">icons/hicolor/symbolic/apps/com.gitee.gmg137.NeteaseCloudMusicGtk4-symbolic.svg</file>
+        <file preprocess="xml-stripblanks" alias="personal-fm-symbolic.svg">icons/hicolor/symbolic/apps/personal-fm-symbolic.svg</file>
     </gresource>
 </gresources>
