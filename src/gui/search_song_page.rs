@@ -41,6 +41,16 @@ impl SearchSongPage {
         self.imp().sender.set(sender).unwrap();
     }
 
+    pub fn focus_search(&self) -> bool {
+        let imp = self.imp();
+        if imp.title_clamp.is_visible() {
+            imp.search_entry.grab_focus();
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn init_page(&self, keyword: &str, search_type: SearchType) {
         let imp = self.imp();
         imp.playlist.replace(Vec::new());

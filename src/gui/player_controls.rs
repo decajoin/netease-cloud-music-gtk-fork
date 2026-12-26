@@ -460,6 +460,32 @@ impl PlayerControls {
         badge.set_visible(true);
     }
 
+    pub fn adjust_volume(&self, delta: f64) {
+        let current: f64 = self.property("volume");
+        let next = (current + delta).clamp(0.0, 1.0);
+        self.set_volume(next);
+    }
+
+    pub fn toggle_mute(&self) {
+        let imp = self.imp();
+        let current: f64 = self.property("volume");
+        if current > 0.001 {
+            imp.mute_restore_volume.set(current);
+            self.set_volume(0.0);
+        } else {
+            let restore = imp.mute_restore_volume.get();
+            self.set_volume(if restore > 0.001 { restore } else { 0.4 });
+        }
+    }
+
+    pub fn toggle_like(&self) {
+        self.imp().like_button.get().emit_clicked();
+    }
+
+    pub fn toggle_playlist_lyrics(&self) {
+        self.imp().playlist_lyrics_cb();
+    }
+
     pub fn raise_window(&self) {
         if let Some(sender) = self.imp().sender.get() {
             let _ = sender.send_blocking(Action::ShowMainWindow);
@@ -1228,6 +1254,9 @@ mod imp {
 
         // 已提前预取 URL 的下一首歌曲 ID，避免重复请求
         pub prefetched_song_id: Cell<u64>,
+
+        // 快捷键静音前记录的音量，用于再次按 Ctrl+M 恢复
+        pub mute_restore_volume: Cell<f64>,
     }
 
     #[glib::object_subclass]
@@ -1449,7 +1478,7 @@ mod imp {
         }
 
         #[template_callback]
-        fn playlist_lyrics_cb(&self) {
+        pub(super) fn playlist_lyrics_cb(&self) {
             if let Ok(playlist) = self.playlist.lock() {
                 let current_song = playlist
                     .current_song()

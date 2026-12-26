@@ -23,8 +23,14 @@
                         </child>
                         <child>
                             <object class="GtkShortcutsShortcut">
-                                <property name="title" translatable="yes" context="shortcut window">Search</property>
+                                <property name="title" translatable="yes" context="shortcut window">Search (Page / Global)</property>
                                 <property name="action-name">win.search-button</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkShortcutsShortcut">
+                                <property name="title" translatable="yes" context="shortcut window">Global Search</property>
+                                <property name="action-name">win.global-search</property>
                             </object>
                         </child>
                         <child>
@@ -54,6 +60,48 @@
                             <object class="GtkShortcutsShortcut">
                                 <property name="title" translatable="yes" context="shortcut window">Previous song</property>
                                 <property name="accelerator">&lt;primary&gt;b</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkShortcutsShortcut">
+                                <property name="title" translatable="yes" context="shortcut window">Seek forward 5s</property>
+                                <property name="action-name">win.seek-forward</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkShortcutsShortcut">
+                                <property name="title" translatable="yes" context="shortcut window">Seek backward 5s</property>
+                                <property name="action-name">win.seek-backward</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkShortcutsShortcut">
+                                <property name="title" translatable="yes" context="shortcut window">Volume up</property>
+                                <property name="action-name">win.volume-up</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkShortcutsShortcut">
+                                <property name="title" translatable="yes" context="shortcut window">Volume down</property>
+                                <property name="action-name">win.volume-down</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkShortcutsShortcut">
+                                <property name="title" translatable="yes" context="shortcut window">Mute / Unmute</property>
+                                <property name="action-name">win.toggle-mute</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkShortcutsShortcut">
+                                <property name="title" translatable="yes" context="shortcut window">Like current song</property>
+                                <property name="action-name">win.toggle-like</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkShortcutsShortcut">
+                                <property name="title" translatable="yes" context="shortcut window">Playlist / Lyrics</property>
+                                <property name="action-name">win.toggle-playlist</property>
                             </object>
                         </child>
                     </object>

@@ -41,6 +41,16 @@ impl SonglistPage {
         self.imp().sender.set(sender).unwrap();
     }
 
+    pub fn focus_search(&self) -> bool {
+        let entry = self.imp().search_entry.get();
+        if entry.is_visible() {
+            entry.grab_focus();
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn init_songlist_info(&self, songlist: &SongList, is_album: bool, is_logined: bool) {
         let imp = self.imp();
         let sender = imp.sender.get().unwrap();

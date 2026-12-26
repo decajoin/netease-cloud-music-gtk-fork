@@ -284,16 +284,37 @@ impl NeteaseCloudMusicGtk4Window {
         //     .build();
         let search_entry = imp.search_entry.get();
 
-        // 设置搜索动作
+        // 设置搜索动作：歌单/收藏单曲页优先聚焦页内搜索，其他页面切换全站搜索
         let action_search = SimpleAction::new("search-button", None);
         action_search.connect_activate(clone!(
+            #[weak(rename_to = win)]
+            self,
             #[weak]
             search_button,
             move |_, _| {
-                search_button.emit_clicked();
+                if !win.focus_current_page_search() {
+                    search_button.emit_clicked();
+                }
             }
         ));
         self.add_action(&action_search);
+
+        // 全局搜索快捷键（Ctrl+Shift+F）：任意页面均直接唤起顶部全站搜索
+        let action_global_search = SimpleAction::new("global-search", None);
+        action_global_search.connect_activate(clone!(
+            #[weak]
+            search_button,
+            #[weak]
+            search_entry,
+            move |_, _| {
+                if search_button.is_active() {
+                    search_entry.grab_focus();
+                } else {
+                    search_button.emit_clicked();
+                }
+            }
+        ));
+        self.add_action(&action_global_search);
 
         let search_bar = imp.search_bar.get();
         search_bar.connect_search_mode_enabled_notify(clone!(
@@ -308,6 +329,77 @@ impl NeteaseCloudMusicGtk4Window {
                 }
             }
         ));
+
+        // 播放与音量控制快捷键
+        let action_seek_fwd = SimpleAction::new("seek-forward", None);
+        action_seek_fwd.connect_activate(clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, _| {
+                win.imp().player_controls.get().seek_by(5_000_000);
+            }
+        ));
+        self.add_action(&action_seek_fwd);
+
+        let action_seek_bwd = SimpleAction::new("seek-backward", None);
+        action_seek_bwd.connect_activate(clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, _| {
+                win.imp().player_controls.get().seek_by(-5_000_000);
+            }
+        ));
+        self.add_action(&action_seek_bwd);
+
+        let action_vol_up = SimpleAction::new("volume-up", None);
+        action_vol_up.connect_activate(clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, _| {
+                win.imp().player_controls.get().adjust_volume(0.05);
+            }
+        ));
+        self.add_action(&action_vol_up);
+
+        let action_vol_down = SimpleAction::new("volume-down", None);
+        action_vol_down.connect_activate(clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, _| {
+                win.imp().player_controls.get().adjust_volume(-0.05);
+            }
+        ));
+        self.add_action(&action_vol_down);
+
+        let action_mute = SimpleAction::new("toggle-mute", None);
+        action_mute.connect_activate(clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, _| {
+                win.imp().player_controls.get().toggle_mute();
+            }
+        ));
+        self.add_action(&action_mute);
+
+        let action_like = SimpleAction::new("toggle-like", None);
+        action_like.connect_activate(clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, _| {
+                win.imp().player_controls.get().toggle_like();
+            }
+        ));
+        self.add_action(&action_like);
+
+        let action_playlist = SimpleAction::new("toggle-playlist", None);
+        action_playlist.connect_activate(clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, _| {
+                win.imp().player_controls.get().toggle_playlist_lyrics();
+            }
+        ));
+        self.add_action(&action_playlist);
 
         // 设置返回键功能
         let action_back = SimpleAction::new("back-button", None);
@@ -505,6 +597,23 @@ impl NeteaseCloudMusicGtk4Window {
             page.bind_current_song(self);
         }
         should_play
+    }
+
+    fn focus_current_page_search(&self) -> bool {
+        let Some(stack) = self.imp().page_stack.get() else {
+            return false;
+        };
+        if stack.len() <= 1 {
+            return false;
+        }
+        let cur = stack.top_page().child();
+        if let Some(page) = cur.downcast_ref::<SonglistPage>() {
+            return page.focus_search();
+        }
+        if let Some(page) = cur.downcast_ref::<SearchSongPage>() {
+            return page.focus_search();
+        }
+        false
     }
 
     pub fn play_from_list(&self, sis: Vec<SongInfo>, song_info: SongInfo) {

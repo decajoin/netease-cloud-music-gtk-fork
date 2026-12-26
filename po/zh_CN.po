@@ -661,5 +661,50 @@ msgstr "全景声"
 msgid "Master"
 msgstr "母带"
 
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Search (Page / Global)"
+msgstr "搜索（页内 / 全站）"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Global Search"
+msgstr "全站搜索"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Seek forward 5s"
+msgstr "快进 5 秒"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Seek backward 5s"
+msgstr "快退 5 秒"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Volume up"
+msgstr "增大音量"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Volume down"
+msgstr "减小音量"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Mute / Unmute"
+msgstr "静音 / 取消静音"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Like current song"
+msgstr "收藏 / 取消收藏当前歌曲"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Playlist / Lyrics"
+msgstr "播放列表 / 歌词"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"
