@@ -873,6 +873,12 @@ impl NeteaseCloudMusicGtk4Window {
         page
     }
 
+    pub fn init_singer_songs_page(&self, singer: &ncm_api::SingerInfo) -> SearchSongPage {
+        let page = self.init_search_song_page(&singer.name, SearchType::SingerSongs);
+        page.set_singer_id(singer.id);
+        page
+    }
+
     pub fn init_search_songlist_page(
         &self,
         text: &str,
@@ -1063,6 +1069,18 @@ impl NeteaseCloudMusicGtk4Window {
                         SearchResult::Singers(res)
                     })
             }
+            SearchType::SingerSongs => match text.parse::<u64>() {
+                Ok(singer_id) => ncmapi
+                    .client
+                    .singer_all_songs(singer_id, "hot", offset, limit)
+                    .await
+                    .map(|res| {
+                        debug!("分页获取歌手全部单曲：{:?}", res);
+                        let likes = window.get_song_likes(&res);
+                        SearchResult::Songs(res, likes)
+                    }),
+                Err(err) => Err(anyhow::anyhow!("invalid singer_id: {err}")),
+            },
             SearchType::Album => ncmapi
                 .client
                 .search_album(text, offset, limit)

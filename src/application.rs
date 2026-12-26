@@ -167,6 +167,7 @@ pub enum Action {
     ToAlbumPage(SongList),
     ToRadioPage(SongList),
     ToSingerSongsPage(SingerInfo),
+    ToSingerByName(String),
     ToMyPageDailyRec,
     ToMyPageHeartbeat,
     ToMyPageRadio,
@@ -1267,13 +1268,17 @@ impl NeteaseCloudMusicGtk4Application {
             }
             Action::ToSingerSongsPage(singer) => {
                 let title = &singer.name;
-                let page = window.init_search_song_page(title, SearchType::SingerSongs);
+                let page = window.init_singer_songs_page(&singer);
                 window.page_new(&page, title, "ToSingerSongsPage");
                 let page = page.downgrade();
 
                 let sender = imp.sender.clone();
                 MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
-                    match ncmapi.client.singer_songs(singer.id).await {
+                    let res = match ncmapi.client.singer_all_songs(singer.id, "hot", 0, 50).await {
+                        Ok(sis) if !sis.is_empty() => Ok(sis),
+                        _ => ncmapi.client.singer_songs(singer.id).await,
+                    };
+                    match res {
                         Ok(sis) => {
                             debug!("获取歌手单曲：{:?}", sis);
                             if let Some(page) = page.upgrade() {
@@ -1282,6 +1287,54 @@ impl NeteaseCloudMusicGtk4Application {
                         }
                         Err(err) => {
                             error!("{:?}", err);
+                            if let Some(p) = page.upgrade() {
+                                p.set_property("loading", false);
+                            }
+                            sender
+                                .send(Action::AddToast(gettext(
+                                    "Request for interface failed, please try again!",
+                                )))
+                                .await
+                                .unwrap();
+                        }
+                    }
+                });
+            }
+            Action::ToSingerByName(name) => {
+                let sender = imp.sender.clone();
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    match ncmapi.client.search_singer(name.clone(), 0, 10).await {
+                        Ok(singers) if !singers.is_empty() => {
+                            // 若精确匹配歌手名或仅返回唯一候选，直接进入歌手作品页；否则展示歌手搜索结果页
+                            let exact = singers
+                                .iter()
+                                .find(|s| s.name.eq_ignore_ascii_case(&name))
+                                .cloned();
+                            if let Some(singer) = exact.or_else(|| {
+                                if singers.len() == 1 {
+                                    singers.first().cloned()
+                                } else {
+                                    None
+                                }
+                            }) {
+                                sender
+                                    .send(Action::ToSingerSongsPage(singer))
+                                    .await
+                                    .unwrap();
+                            } else {
+                                let page = window.init_search_singer_page(&name);
+                                window.page_new(&page, &name, "ToSingerByName");
+                                page.update_singer(singers);
+                            }
+                        }
+                        Ok(_) => {
+                            sender
+                                .send(Action::AddToast(gettext("Artist not found!")))
+                                .await
+                                .unwrap();
+                        }
+                        Err(err) => {
+                            error!("搜索歌手失败: {:?}", err);
                             sender
                                 .send(Action::AddToast(gettext(
                                     "Request for interface failed, please try again!",

@@ -101,6 +101,12 @@
                                 <property name="label">歌手名</property>
                                 <property name="max-width-chars">12</property>
                                 <property name="ellipsize">middle</property>
+                                <property name="tooltip-text" translatable="yes">View Artist</property>
+                                <child>
+                                    <object class="GtkGestureClick">
+                                        <signal name="pressed" handler="artist_clicked_cb" swapped="true" />
+                                    </object>
+                                </child>
                             </object>
                         </child>
                         <child>

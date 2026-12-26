@@ -51,13 +51,22 @@ impl SearchSongPage {
         }
     }
 
+    pub fn set_singer_id(&self, singer_id: u64) {
+        self.imp().singer_id.set(singer_id);
+    }
+
     pub fn init_page(&self, keyword: &str, search_type: SearchType) {
         let imp = self.imp();
         imp.playlist.replace(Vec::new());
+        imp.singer_id.set(0);
+        imp.has_more.set(true);
         imp.songs_list.set_property("no-act-remove", true);
         let title_clamp = imp.title_clamp.get();
         match search_type {
-            SearchType::DailyRec | SearchType::Heartbeat | SearchType::CloudDisk => {
+            SearchType::DailyRec
+            | SearchType::Heartbeat
+            | SearchType::CloudDisk
+            | SearchType::SingerSongs => {
                 title_clamp.set_visible(true);
                 imp.title_label.set_label(keyword);
             }
@@ -92,21 +101,30 @@ impl SearchSongPage {
         imp.songs_list.set_filter_text("");
         imp.songs_list.get().clear_list();
 
-        // 仅每日推荐/收藏单曲/云盘音乐三类页面需要显示加载动画
+        // 每日推荐/收藏单曲/云盘音乐/歌手作品页需要显示加载动画
         let show_loading = matches!(
             search_type,
-            SearchType::DailyRec | SearchType::Heartbeat | SearchType::CloudDisk
+            SearchType::DailyRec
+                | SearchType::Heartbeat
+                | SearchType::CloudDisk
+                | SearchType::SingerSongs
         );
         self.set_property("loading", show_loading);
     }
 
     pub fn update_songs(&self, sis: &[SongInfo], likes: &[bool]) {
-        // 三类页面在首屏填充完成后隐藏加载动画
+        // 首屏填充完成后隐藏加载动画
         if matches!(
             self.property::<SearchType>("search-type"),
-            SearchType::DailyRec | SearchType::Heartbeat | SearchType::CloudDisk
+            SearchType::DailyRec
+                | SearchType::Heartbeat
+                | SearchType::CloudDisk
+                | SearchType::SingerSongs
         ) {
             self.set_property("loading", false);
+        }
+        if sis.len() < 50 {
+            self.imp().has_more.set(false);
         }
         self.set_property("update", true);
         let offset = self.property::<i32>("offset") + sis.len() as i32;
@@ -204,6 +222,8 @@ mod imp {
         update: Cell<bool>,
         loading: Cell<bool>,
         pub subscribed: Cell<bool>,
+        pub singer_id: Cell<u64>,
+        pub has_more: Cell<bool>,
         offset: Cell<i32>,
         keyword: RefCell<String>,
         search_type: Cell<SearchType>,
@@ -311,22 +331,30 @@ mod imp {
 impl SearchSongPage {
     #[template_callback]
     fn scrolled_edge_cb(&self, position: PositionType) {
-        match self.property::<SearchType>("search-type") {
-            SearchType::DailyRec => return,
-            SearchType::Heartbeat => return,
-            SearchType::CloudDisk => return,
+        let search_type = self.property::<SearchType>("search-type");
+        match search_type {
+            SearchType::DailyRec | SearchType::Heartbeat | SearchType::CloudDisk => return,
             _ => (),
         }
         let offset = self.property::<i32>("offset");
-        if self.property("update") && offset % 50 == 0 {
+        if self.property("update") && self.imp().has_more.get() && offset > 0 && offset % 50 == 0 {
             let sender = self.imp().sender.get().unwrap();
             if position == gtk::PositionType::Bottom {
+                let query = if search_type == SearchType::SingerSongs {
+                    let id = self.imp().singer_id.get();
+                    if id == 0 {
+                        return;
+                    }
+                    id.to_string()
+                } else {
+                    self.property::<String>("keyword")
+                };
                 self.set_property("update", false);
                 let s = glib::SendWeakRef::from(self.downgrade());
                 sender
                     .send_blocking(Action::Search(
-                        self.property("keyword"),
-                        self.property("search-type"),
+                        query,
+                        search_type,
                         offset as u16,
                         50,
                         Arc::new(move |sis| {

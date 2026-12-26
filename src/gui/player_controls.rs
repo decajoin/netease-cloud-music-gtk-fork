@@ -1175,6 +1175,18 @@ impl PlayerControls {
                 .unwrap();
         }
     }
+
+    #[template_callback]
+    fn artist_clicked_cb(&self) {
+        if let Some(songinfo) = self.get_current_song() {
+            if let Some(artist) = extract_primary_artist(&songinfo.singer) {
+                let sender = self.imp().sender.get().unwrap().clone();
+                sender
+                    .send_blocking(Action::ToSingerByName(artist))
+                    .unwrap();
+            }
+        }
+    }
 }
 
 mod imp {
@@ -1599,6 +1611,14 @@ mod imp {
     impl BoxImpl for PlayerControls {}
 }
 
+fn extract_primary_artist(singer: &str) -> Option<String> {
+    singer
+        .split(['/', '、', ','])
+        .map(str::trim)
+        .find(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 fn quality_badge_meta(quality: SongQuality) -> (&'static str, &'static str, Option<&'static str>) {
     match quality {
         SongQuality::Standard => ("128k", "Standard (标准)", None),
@@ -1623,4 +1643,23 @@ fn load_css() {
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_primary_artist;
+
+    #[test]
+    fn test_extract_primary_artist() {
+        assert_eq!(extract_primary_artist("周杰伦"), Some("周杰伦".to_string()));
+        assert_eq!(
+            extract_primary_artist("周杰伦 / 费玉清"),
+            Some("周杰伦".to_string())
+        );
+        assert_eq!(
+            extract_primary_artist("Taylor Swift/Ed Sheeran"),
+            Some("Taylor Swift".to_string())
+        );
+        assert_eq!(extract_primary_artist("   "), None);
+    }
 }
