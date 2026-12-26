@@ -4,9 +4,7 @@
 // Distributed under terms of the GPL-3.0-or-later license.
 //
 
-use adw::prelude::GtkWindowExt;
 use glib::clone;
-use gtk::prelude::Cast;
 use gtk::glib;
 use mpris_server::{zbus::Result, Time, TrackId, *};
 
@@ -14,8 +12,6 @@ use ncm_api::SongInfo;
 use std::rc::Rc;
 
 use crate::gui::PlayerControls;
-use crate::window::NeteaseCloudMusicGtk4Window;
-use crate::application::NeteaseCloudMusicGtk4Application;
 
 use super::LoopsState;
 
@@ -40,8 +36,7 @@ impl MprisController {
                 .can_pause(true)
                 .can_go_next(true)
                 .can_go_previous(true)
-                .can_quit(true)
-                .can_seek(false)
+                .can_seek(true)
                 .build()
                 .await?,
         );
@@ -136,22 +131,47 @@ impl MprisController {
     }
 
     pub fn setup_signals(&self, player_controls: &PlayerControls) {
-        // mpris raise
-        self.mpris_player.connect_raise(move |_| {
-            let window = NeteaseCloudMusicGtk4Window::default();
-            window.present();
-        });
-
-        // mpris quit
-        self.mpris_player.connect_quit(move |_| {
-            let window = NeteaseCloudMusicGtk4Window::default();
-            if let Some(app) = window
-                .application()
-                .and_then(|app| app.downcast::<NeteaseCloudMusicGtk4Application>().ok())
-            {
-                app.graceful_quit();
+        // mpris raise：走 Action 通道，避免窗口隐藏到后台时 active_window().unwrap() panic
+        self.mpris_player.connect_raise(clone!(
+            #[weak]
+            player_controls,
+            move |_| {
+                player_controls.raise_window();
             }
-        });
+        ));
+
+        // mpris quit：走 Action 通道安全退出
+        self.mpris_player.connect_quit(clone!(
+            #[weak]
+            player_controls,
+            move |_| {
+                player_controls.quit_app();
+            }
+        ));
+
+        // mpris seek (相对偏移，微秒)
+        self.mpris_player.connect_seek(clone!(
+            #[weak]
+            player_controls,
+            move |_, offset| {
+                player_controls.seek_by(offset.as_micros());
+            }
+        ));
+
+        // mpris set_position (绝对位置，微秒)
+        self.mpris_player.connect_set_position(clone!(
+            #[weak]
+            player_controls,
+            move |_, track_id, position| {
+                if let Some(song) = player_controls.get_current_song() {
+                    let expected = format!("/com/gitee/gmg137/NeteaseCloudMusicGtk4/{}", song.id);
+                    if track_id.as_str() == expected {
+                        let target = position.as_micros().max(0) as u64;
+                        player_controls.seek_to(target);
+                    }
+                }
+            }
+        ));
 
         // mpris play / pause
         self.mpris_player.connect_play_pause(clone!(

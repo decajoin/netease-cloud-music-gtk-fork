@@ -10,11 +10,13 @@ use gtk::gdk_pixbuf::{InterpType, Pixbuf};
 use ksni::{Icon, MenuItem, Tray, TrayService, menu::StandardItem};
 use log::*;
 use std::io::Cursor;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::application::Action;
 
 const APP_ICON: &[u8] = include_bytes!("../../data/icons/hicolor/512x512@2x.png");
+static CACHED_APP_ICON: OnceLock<Vec<Icon>> = OnceLock::new();
+static CACHED_DEFAULT_COVER_PNG: OnceLock<Vec<u8>> = OnceLock::new();
 
 fn pixbuf_to_argb32(pixbuf: &Pixbuf) -> (Vec<u8>, i32, i32) {
     let width = pixbuf.width();
@@ -41,20 +43,29 @@ fn pixbuf_to_argb32(pixbuf: &Pixbuf) -> (Vec<u8>, i32, i32) {
 }
 
 fn load_app_icon() -> Vec<Icon> {
-    match Pixbuf::from_read(Cursor::new(APP_ICON)) {
-        Ok(pixbuf) => {
-            let (argb_data, width, height) = pixbuf_to_argb32(&pixbuf);
-            vec![Icon { width, height, data: argb_data }]
-        }
-        Err(e) => {
-            warn!("加载托盘图标失败: {}", e);
-            vec![]
-        }
-    }
+    CACHED_APP_ICON
+        .get_or_init(|| match Pixbuf::from_read(Cursor::new(APP_ICON)) {
+            Ok(pixbuf) => {
+                // 缩放到托盘常用尺寸并缓存，避免每次刷新重复解码 1024x1024 PNG
+                let scaled = pixbuf
+                    .scale_simple(64, 64, InterpType::Bilinear)
+                    .unwrap_or(pixbuf);
+                let (argb_data, width, height) = pixbuf_to_argb32(&scaled);
+                vec![Icon {
+                    width,
+                    height,
+                    data: argb_data,
+                }]
+            }
+            Err(e) => {
+                warn!("加载托盘图标失败: {}", e);
+                vec![]
+            }
+        })
+        .clone()
 }
 
 pub fn load_default_cover_pixbuf() -> Option<Pixbuf> {
-    const APP_ICON: &[u8] = include_bytes!("../../data/icons/hicolor/512x512@2x.png");
     match Pixbuf::from_read(Cursor::new(APP_ICON)) {
         Ok(pixbuf) => pixbuf.scale_simple(140, 140, InterpType::Bilinear),
         Err(e) => {
@@ -64,21 +75,29 @@ pub fn load_default_cover_pixbuf() -> Option<Pixbuf> {
     }
 }
 
+fn load_default_cover_png() -> Vec<u8> {
+    CACHED_DEFAULT_COVER_PNG
+        .get_or_init(|| {
+            load_default_cover_pixbuf()
+                .as_ref()
+                .and_then(|pixbuf| pixbuf.save_to_bufferv("png", &[]).ok())
+                .unwrap_or_default()
+        })
+        .clone()
+}
+
 fn load_cover_icon_data(album_id: u64) -> Vec<u8> {
     let mut path = crate::path::CACHE.clone();
     path.push(format!("{}-songlist.jpg", album_id));
 
-    let pixbuf = if album_id != 0 && path.exists() {
-        Pixbuf::from_file_at_scale(&path, 140, 140, true).ok()
-    } else {
-        None
+    if album_id != 0 && path.exists() {
+        if let Ok(pixbuf) = Pixbuf::from_file_at_scale(&path, 140, 140, true) {
+            if let Ok(bytes) = pixbuf.save_to_bufferv("png", &[]) {
+                return bytes;
+            }
+        }
     }
-    .or_else(load_default_cover_pixbuf);
-
-    pixbuf
-        .as_ref()
-        .and_then(|pixbuf| pixbuf.save_to_bufferv("png", &[]).ok())
-        .unwrap_or_default()
+    load_default_cover_png()
 }
 
 fn truncate_text(text: &str, max_chars: usize) -> String {

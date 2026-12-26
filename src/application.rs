@@ -333,11 +333,10 @@ impl NeteaseCloudMusicGtk4Application {
             self.graceful_quit();
             return glib::ControlFlow::Continue;
         }
-        if self.active_window().is_none() {
+        // 使用弱引用升级获取主窗口，避免窗口 hide-on-close 到托盘后 active_window() 为 None 导致事件被静默丢弃
+        let Some(window) = imp.window.get().and_then(WeakRef::upgrade) else {
             return glib::ControlFlow::Continue;
-        }
-
-        let window = imp.window.get().unwrap().upgrade().unwrap();
+        };
         let ncmapi = {
             let ncmapi_opt = { imp.ncmapi.borrow().as_ref().cloned() };
             if let Some(ncmapi) = ncmapi_opt {
@@ -1586,7 +1585,9 @@ impl NeteaseCloudMusicGtk4Application {
     }
 
     fn show_about(&self) {
-        let window = self.active_window().unwrap();
+        let Some(window) = self.imp().window.get().and_then(WeakRef::upgrade) else {
+            return;
+        };
         let dialog = adw::AboutDialog::builder()
             .application_name(gettext(crate::APP_NAME))
             .application_icon(crate::APP_ID)

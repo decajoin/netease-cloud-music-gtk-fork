@@ -182,6 +182,7 @@ impl PlayerControls {
             .unwrap();
 
         let player = imp.player.get().unwrap();
+        imp.prefetched_song_id.set(0);
         player.stop();
         player.set_uri(Some(&song_info.song_url));
         player.set_volume(self.property("volume"));
@@ -384,13 +385,70 @@ impl PlayerControls {
                 .unwrap();
         }
 
-        // 当剩余5秒时提前获取下首歌曲的播放链接。
+        // 当剩余 5 秒内时提前获取下首歌曲的播放链接（防止无符号减法下溢和重复请求）。
         let duration: u64 = self.property("duration");
-        let secp = (msec / 10u64.pow(5)) % 10;
-        if duration - sec == 5 && secp >= 5 {
+        if duration > 5 && duration.saturating_sub(sec) <= 5 {
             if let Some(si) = self.get_next_song() {
-                sender.send_blocking(Action::GetSongUrl(si)).unwrap();
+                if imp.prefetched_song_id.get() != si.id {
+                    imp.prefetched_song_id.set(si.id);
+                    sender.send_blocking(Action::GetSongUrl(si)).unwrap();
+                }
             }
+        }
+    }
+
+    pub fn seek_to(&self, position_usec: u64) {
+        let duration_sec: u64 = self.property("duration");
+        let max_usec = duration_sec.saturating_mul(1_000_000);
+        let target = if max_usec > 0 {
+            position_usec.min(max_usec)
+        } else {
+            position_usec
+        };
+        self.gst_position_update(target);
+        self.imp().seek_scale.set_value(target as f64);
+        let sec = target / 1_000_000;
+        self.imp()
+            .progress_time_label
+            .get()
+            .set_label(&format!("{:0>2}:{:0>2}", sec / 60, sec % 60));
+
+        if let Some(mpris) = self.imp().mpris.get() {
+            mpris.set_position(target as i64);
+            crate::MAINCONTEXT.spawn_local_with_priority(
+                Priority::LOW,
+                clone!(
+                    #[weak]
+                    mpris,
+                    async move {
+                        mpris.seeked(target as i64).await.ok();
+                    }
+                ),
+            );
+        }
+    }
+
+    pub fn seek_by(&self, offset_usec: i64) {
+        let current = self
+            .imp()
+            .player
+            .get()
+            .and_then(|p| p.position())
+            .map(|p| p.useconds() as i64)
+            .unwrap_or_else(|| self.imp().seek_scale.value() as i64);
+        let target = (current + offset_usec).max(0) as u64;
+        self.seek_to(target);
+    }
+
+    pub fn raise_window(&self) {
+        if let Some(sender) = self.imp().sender.get() {
+            let _ = sender.send_blocking(Action::ShowMainWindow);
+        }
+    }
+
+    pub fn quit_app(&self) {
+        if let Some(sender) = self.imp().sender.get() {
+            let _ = sender.send_blocking(Action::Quit);
         }
     }
 
@@ -865,6 +923,7 @@ impl PlayerControls {
     pub fn switch_stop(&self) {
         let imp = self.imp();
         let player = imp.player.get().unwrap();
+        imp.prefetched_song_id.set(0);
         player.stop();
 
         if let Some(mpris) = imp.mpris.get() {
@@ -1128,6 +1187,9 @@ mod imp {
 
         // 恢复时保存的播放位置（微秒），等播放开始后再执行 seek
         pub pending_seek_position: Cell<u64>,
+
+        // 已提前预取 URL 的下一首歌曲 ID，避免重复请求
+        pub prefetched_song_id: Cell<u64>,
     }
 
     #[glib::object_subclass]
