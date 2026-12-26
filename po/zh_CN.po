@@ -593,5 +593,13 @@ msgstr "切换为最早优先"
 msgid "Switch to newest first"
 msgstr "切换为最新优先"
 
+#: data/gtk/songlist-page.ui data/gtk/search-song-page.ui
+msgid "Filter songs or artists..."
+msgstr "搜索歌曲、歌手或专辑..."
+
+#: src/gui/songlist_page.rs src/gui/search_song_page.rs
+msgid "Matched {matched} / {total} songs"
+msgstr "匹配 {matched} / 共 {total} 首"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

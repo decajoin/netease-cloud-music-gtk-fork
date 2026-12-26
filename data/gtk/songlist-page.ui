@@ -35,10 +35,11 @@
                         </child>
                         <child>
                             <object class="GtkBox">
-                                <property name="orientation">horizontal</property>
+                                <property name="orientation">vertical</property>
                                 <property name="halign">fill</property>
                                 <property name="valign">end</property>
-                                <property name="spacing">2</property>
+                                <property name="hexpand">true</property>
+                                <property name="spacing">8</property>
                                 <child>
                                     <object class="GtkBox">
                                         <property name="orientation">vertical</property>
@@ -50,7 +51,7 @@
                                                 <property name="label">Title</property>
                                                 <property name="halign">start</property>
                                                 <property name="valign">end</property>
-                                                <property name="max-width-chars">27</property>
+                                                <property name="max-width-chars">36</property>
                                                 <property name="ellipsize">end</property>
                                                 <style>
                                                     <class name="title-1" />
@@ -77,14 +78,14 @@
                                 <child>
                                     <object class="GtkBox">
                                         <property name="halign">fill</property>
-                                        <property name="valign">end</property>
+                                        <property name="valign">center</property>
+                                        <property name="hexpand">true</property>
                                         <property name="spacing">7</property>
                                         <property name="orientation">horizontal</property>
                                         <child>
                                             <object class="GtkButton" id="play_button">
-                                                <property name="halign">end</property>
+                                                <property name="halign">start</property>
                                                 <property name="valign">center</property>
-                                                <property name="hexpand">true</property>
                                                 <property name="icon-name">media-playback-start-symbolic</property>
                                                 <signal name="clicked" handler="play_button_clicked_cb" swapped="true" />
                                                 <property name="tooltip-text" translatable="yes">Play songs list</property>
@@ -95,7 +96,7 @@
                                         </child>
                                         <child>
                                             <object class="GtkButton" id="like_button">
-                                                <property name="halign">end</property>
+                                                <property name="halign">start</property>
                                                 <property name="valign">center</property>
                                                 <property name="icon-name">non-starred-symbolic</property>
                                                 <signal name="clicked" handler="like_button_clicked_cb" swapped="true" />
@@ -108,13 +109,24 @@
                                         <child>
                                             <object class="GtkToggleButton" id="sort_button">
                                                 <property name="visible">False</property>
-                                                <property name="halign">end</property>
+                                                <property name="halign">start</property>
                                                 <property name="valign">center</property>
                                                 <property name="icon-name">view-sort-descending-symbolic</property>
                                                 <signal name="clicked" handler="sort_button_clicked_cb" swapped="true" />
                                                 <style>
                                                     <class name="circular" />
                                                 </style>
+                                            </object>
+                                        </child>
+                                        <child>
+                                            <object class="GtkSearchEntry" id="search_entry">
+                                                <property name="halign">end</property>
+                                                <property name="valign">center</property>
+                                                <property name="hexpand">true</property>
+                                                <property name="width-request">240</property>
+                                                <property name="placeholder-text" translatable="yes">Filter songs or artists...</property>
+                                                <signal name="search-changed" handler="search_changed_cb" swapped="true" />
+                                                <signal name="stop-search" handler="stop_search_cb" swapped="true" />
                                             </object>
                                         </child>
                                     </object>

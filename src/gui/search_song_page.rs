@@ -69,6 +69,8 @@ impl SearchSongPage {
         self.set_property("keyword", keyword);
         self.set_property("search-type", search_type);
 
+        imp.search_entry.set_text("");
+        imp.songs_list.set_filter_text("");
         imp.songs_list.get().clear_list();
 
         // 仅每日推荐/收藏单曲/云盘音乐三类页面需要显示加载动画
@@ -102,6 +104,46 @@ impl SearchSongPage {
         songs_list.set_sender(sender.clone());
 
         songs_list.init_new_list(sis, likes);
+        self.apply_filter();
+
+        // 订阅窗口当前播放歌曲变化，使 ▶️ 指示符跟随播放进度。
+        if let Some(window) = self
+            .root()
+            .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+        {
+            if !imp.subscribed.get() {
+                imp.subscribed.set(true);
+                let songs_list = songs_list.downgrade();
+                window.connect_local("current-song-changed", false, move |args| {
+                    let id = args[1].get::<u64>().unwrap_or(0);
+                    if let Some(songs_list) = songs_list.upgrade() {
+                        songs_list.update_playing_song(id);
+                    }
+                    None
+                });
+            }
+            songs_list.update_playing_song(window.current_song_id());
+        }
+    }
+
+    fn apply_filter(&self) {
+        let imp = self.imp();
+        let text = imp.search_entry.text();
+        let (matched, total) = imp.songs_list.set_filter_text(&text);
+        if text.trim().is_empty() {
+            let offset = self.property::<i32>("offset");
+            imp.num_label
+                .get()
+                .set_label(&gettext_f("{num} songs", &[("num", &offset.to_string())]));
+        } else {
+            imp.num_label.get().set_label(&gettext_f(
+                "Matched {matched} / {total} songs",
+                &[
+                    ("matched", &matched.to_string()),
+                    ("total", &total.to_string()),
+                ],
+            ));
+        }
     }
 }
 
@@ -124,6 +166,8 @@ mod imp {
         pub title_label: TemplateChild<Label>,
         #[template_child]
         pub num_label: TemplateChild<Label>,
+        #[template_child(id = "search_entry")]
+        pub search_entry: TemplateChild<SearchEntry>,
 
         #[template_child(id = "songs_list")]
         pub songs_list: TemplateChild<SongListView>,
@@ -131,6 +175,7 @@ mod imp {
         pub loading_spinner: TemplateChild<Spinner>,
         update: Cell<bool>,
         loading: Cell<bool>,
+        pub subscribed: Cell<bool>,
         offset: Cell<i32>,
         keyword: RefCell<String>,
         search_type: Cell<SearchType>,
@@ -273,12 +318,22 @@ impl SearchSongPage {
     }
 
     #[template_callback]
+    fn search_changed_cb(&self) {
+        self.apply_filter();
+    }
+
+    #[template_callback]
+    fn stop_search_cb(&self) {
+        self.imp().search_entry.set_text("");
+    }
+
+    #[template_callback]
     fn play_button_clicked_cb(&self) {
         let sender = self.imp().sender.get().unwrap();
-        if !self.imp().playlist.borrow().is_empty() {
-            let playlist = &*self.imp().playlist.borrow();
+        let playlist = self.imp().songs_list.get_visible_songinfo_list();
+        if !playlist.is_empty() {
             sender
-                .send_blocking(Action::AddPlayList(playlist.clone(), true))
+                .send_blocking(Action::AddPlayList(playlist, true))
                 .unwrap();
         } else {
             sender

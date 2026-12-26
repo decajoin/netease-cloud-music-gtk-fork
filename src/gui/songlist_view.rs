@@ -111,6 +111,57 @@ impl SongListView {
         sis
     }
 
+    pub fn set_filter_text(&self, text: &str) -> (usize, usize) {
+        let tokens: Vec<String> = text
+            .split_whitespace()
+            .map(|s| s.to_lowercase())
+            .collect();
+        *self.imp().filter_tokens.borrow_mut() = tokens;
+        self.imp().listbox.invalidate_filter();
+        self.count_filtered_songs()
+    }
+
+    pub fn count_filtered_songs(&self) -> (usize, usize) {
+        let tokens = self.imp().filter_tokens.borrow();
+        let listbox = self.imp().listbox.get();
+        let mut total = 0usize;
+        let mut matched = 0usize;
+        let mut child = listbox.first_child();
+        while let Some(widget) = child {
+            if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
+                total += 1;
+                if tokens.is_empty()
+                    || row
+                        .get_song_info()
+                        .map(|si| song_matches_tokens(&si, &tokens))
+                        .unwrap_or(false)
+                {
+                    matched += 1;
+                }
+            }
+            child = widget.next_sibling();
+        }
+        (matched, total)
+    }
+
+    pub fn get_visible_songinfo_list(&self) -> Vec<SongInfo> {
+        let tokens = self.imp().filter_tokens.borrow();
+        let listbox = self.imp().listbox.get();
+        let mut sis: Vec<SongInfo> = vec![];
+        let mut child = listbox.first_child();
+        while let Some(widget) = child {
+            if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
+                if let Some(si) = row.get_song_info() {
+                    if tokens.is_empty() || song_matches_tokens(&si, &tokens) {
+                        sis.push(si);
+                    }
+                }
+            }
+            child = widget.next_sibling();
+        }
+        sis
+    }
+
     pub fn clear_list(&self) {
         let listbox = self.imp().listbox.get();
         while let Some(child) = listbox.last_child() {
@@ -165,6 +216,7 @@ mod imp {
 
         pub sender: OnceCell<Sender<Action>>,
         pub settings: OnceCell<Settings>,
+        pub filter_tokens: Rc<RefCell<Vec<String>>>,
 
         no_act_like: Cell<bool>,
         no_act_album: Cell<bool>,
@@ -197,6 +249,20 @@ mod imp {
             let obj = self.obj();
 
             obj.setup_settings();
+
+            let filter_tokens = self.filter_tokens.clone();
+            self.listbox.set_filter_func(move |row| {
+                let tokens = filter_tokens.borrow();
+                if tokens.is_empty() {
+                    return true;
+                }
+                if let Ok(song_row) = row.clone().downcast::<SonglistRow>() {
+                    if let Some(si) = song_row.get_song_info() {
+                        return super::song_matches_tokens(&si, &tokens);
+                    }
+                }
+                true
+            });
 
             // clear old actived row
             let old_select_row = Rc::new(RefCell::new(-1));
@@ -288,4 +354,45 @@ mod imp {
     }
     impl WidgetImpl for SongListView {}
     impl BoxImpl for SongListView {}
+}
+
+pub(crate) fn song_matches_tokens(si: &SongInfo, tokens: &[String]) -> bool {
+    if tokens.is_empty() {
+        return true;
+    }
+    let name = si.name.to_lowercase();
+    let singer = si.singer.to_lowercase();
+    let album = si.album.to_lowercase();
+    tokens.iter().all(|tok| {
+        name.contains(tok.as_str())
+            || singer.contains(tok.as_str())
+            || album.contains(tok.as_str())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::song_matches_tokens;
+    use ncm_api::SongInfo;
+
+    fn mock_song(id: u64, name: &str, singer: &str, album: &str) -> SongInfo {
+        SongInfo {
+            id,
+            name: name.to_string(),
+            singer: singer.to_string(),
+            album: album.to_string(),
+            ..crate::utils::empty_song_info()
+        }
+    }
+
+    #[test]
+    fn test_song_matches_tokens() {
+        let song = mock_song(1, "晴天 (Live)", "周杰伦", "叶惠美");
+        assert!(song_matches_tokens(&song, &[]));
+        assert!(song_matches_tokens(&song, &["晴天".into()]));
+        assert!(song_matches_tokens(&song, &["周杰伦".into()]));
+        assert!(song_matches_tokens(&song, &["叶惠美".into()]));
+        assert!(song_matches_tokens(&song, &["live".into(), "周杰伦".into()]));
+        assert!(!song_matches_tokens(&song, &["周杰伦".into(), "稻香".into()]));
+    }
 }

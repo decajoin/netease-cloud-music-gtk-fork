@@ -80,6 +80,9 @@ impl SonglistPage {
             .set_label(&gettext_f("{num} songs", &[("num", "0")]));
         self.set_property("like", false);
 
+        imp.base_num_text.borrow_mut().clear();
+        imp.search_entry.set_text("");
+        imp.songs_list.set_filter_text("");
         imp.songs_list.clear_list();
         // 页面创建时为加载态，列表填充完成后由 init_songlist 关闭
         self.set_property("loading", true);
@@ -91,7 +94,7 @@ impl SonglistPage {
 
         let sis = &mut detail.sis().clone();
 
-        match detail {
+        let base_num_text = match detail {
             SongListDetail::Album(detail, dy) => {
                 self.set_property("like", dy.is_sub);
                 imp.songs_list.set_property("no-act-album", true);
@@ -103,22 +106,22 @@ impl SonglistPage {
                 let dt = dt.format("%Y-%m-%d");
                 imp.time_label.set_label(&format!("{}", dt,));
 
-                imp.num_label.set_label(&format!(
+                format!(
                     "{}, {}",
                     gettext_f("{num} songs", &[("num", &sis.len().to_string())]),
                     gettext_f("{num} favs", &[("num", &dy.sub_count.to_string())])
-                ));
+                )
             }
             SongListDetail::PlayList(_detail, dy) => {
                 self.set_property("like", dy.subscribed);
                 imp.songs_list.set_property("no-act-album", false);
                 imp.songs_list.set_property("no-act-remove", true);
                 imp.page_type.replace(Some(DiscoverSubPage::SongList));
-                imp.num_label.set_label(&format!(
+                format!(
                     "{}, {}",
                     gettext_f("{num} songs", &[("num", &sis.len().to_string())]),
                     gettext_f("{num} favs", &[("num", &dy.booked_count.to_string())])
-                ));
+                )
             }
             SongListDetail::Radio(detail) => {
                 imp.songs_list.set_property("no-act-album", true);
@@ -127,10 +130,6 @@ impl SonglistPage {
                 // 电台页不支持收藏，隐藏收藏按钮
                 imp.like_button.get().set_visible(false);
                 imp.page_type.replace(Some(DiscoverSubPage::Radio));
-                imp.num_label.set_label(&gettext_f(
-                    "Total {num} issues",
-                    &[("num", &detail.len().to_string())],
-                ));
                 for si in sis.iter_mut() {
                     if let Ok(date) = si.album.parse() {
                         let dt = Utc.timestamp_millis_opt(date).unwrap();
@@ -147,8 +146,11 @@ impl SonglistPage {
                 let sort_btn = imp.sort_button.get();
                 sort_btn.set_active(false);
                 sort_btn.set_tooltip_text(Some(&gettext("Switch to oldest first")));
+                gettext_f("Total {num} issues", &[("num", &detail.len().to_string())])
             }
-        }
+        };
+        imp.base_num_text.replace(base_num_text.clone());
+        imp.num_label.set_label(&base_num_text);
 
         let sender = imp.sender.get().unwrap();
         songs_list.set_sender(sender.clone());
@@ -156,6 +158,7 @@ impl SonglistPage {
             self.render_radio();
         } else {
             songs_list.init_new_list(sis, likes);
+            self.apply_filter();
         }
         imp.sort_button
             .get()
@@ -194,11 +197,32 @@ impl SonglistPage {
         let likes = vec![false; sis.len()];
         imp.songs_list.clear_list();
         imp.songs_list.init_new_list(&sis, &likes);
+        self.apply_filter();
         if let Some(window) = self
             .root()
             .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
         {
             imp.songs_list.update_playing_song(window.current_song_id());
+        }
+    }
+
+    fn apply_filter(&self) {
+        let imp = self.imp();
+        let text = imp.search_entry.text();
+        let (matched, total) = imp.songs_list.set_filter_text(&text);
+        if text.trim().is_empty() {
+            let base = imp.base_num_text.borrow();
+            if !base.is_empty() {
+                imp.num_label.set_label(&base);
+            }
+        } else {
+            imp.num_label.set_label(&gettext_f(
+                "Matched {matched} / {total} songs",
+                &[
+                    ("matched", &matched.to_string()),
+                    ("total", &total.to_string()),
+                ],
+            ));
         }
     }
 }
@@ -236,12 +260,16 @@ mod imp {
         #[template_child(id = "sort_button")]
         pub sort_button: TemplateChild<ToggleButton>,
 
+        #[template_child(id = "search_entry")]
+        pub search_entry: TemplateChild<SearchEntry>,
+
         // 列表加载时的居中旋转指示器
         #[template_child(id = "loading_spinner")]
         pub loading_spinner: TemplateChild<Spinner>,
 
         pub songlist: Rc<RefCell<Option<SongList>>>,
         pub page_type: Rc<RefCell<Option<DiscoverSubPage>>>,
+        pub base_num_text: RefCell<String>,
 
         pub sender: OnceCell<Sender<Action>>,
 
@@ -276,7 +304,7 @@ mod imp {
         #[template_callback]
         fn play_button_clicked_cb(&self) {
             let sender = self.sender.get().unwrap();
-            let playlist = self.songs_list.get_songinfo_list();
+            let playlist = self.songs_list.get_visible_songinfo_list();
             if !playlist.is_empty() {
                 sender
                     .send_blocking(Action::AddPlayList(playlist, true))
@@ -286,6 +314,16 @@ mod imp {
                     .send_blocking(Action::AddToast(gettext("This is an empty song list！")))
                     .unwrap();
             }
+        }
+
+        #[template_callback]
+        fn search_changed_cb(&self) {
+            self.obj().apply_filter();
+        }
+
+        #[template_callback]
+        fn stop_search_cb(&self) {
+            self.search_entry.set_text("");
         }
 
         #[template_callback]
