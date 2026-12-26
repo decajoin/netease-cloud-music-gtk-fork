@@ -4,10 +4,16 @@
 // Distributed under terms of the GPL-3.0-or-later license.
 //
 
+use adw::prelude::ActionRowExt;
+use async_channel::Sender;
+use gettextrs::gettext;
 use gio::Settings;
+use glib::{clone, source::Priority};
 use gtk::gio::SettingsBindFlags;
 use gtk::{glib, prelude::*, subclass::prelude::*, CompositeTemplate, *};
 use once_cell::sync::OnceCell;
+
+use crate::application::Action;
 
 glib::wrapper! {
     pub struct NeteaseCloudMusicGtk4Preferences(ObjectSubclass<imp::NeteaseCloudMusicGtk4Preferences>)
@@ -76,11 +82,34 @@ impl NeteaseCloudMusicGtk4Preferences {
             .build();
     }
 
+    pub fn set_sender(&self, sender: Sender<Action>) {
+        let _ = self.imp().sender.set(sender);
+    }
+
     pub fn set_cache_size_label(&self, size: f64, unit: String) {
         self.imp()
-            .cache_clear
+            .cache_size_row
             .get()
-            .set_property("subtitle", format!("{:.1} {}", size, unit));
+            .set_subtitle(&format!("{:.1} {}", size, unit));
+    }
+
+    pub fn refresh_cache_size(&self) {
+        let (tx, rx) = async_channel::bounded(1);
+        std::thread::spawn(move || {
+            let _ = tx.send_blocking(crate::path::get_cache_size());
+        });
+        crate::MAINCONTEXT.spawn_local_with_priority(
+            Priority::DEFAULT_IDLE,
+            clone!(
+                #[weak(rename_to = prefs)]
+                self,
+                async move {
+                    if let Ok((size, unit)) = rx.recv().await {
+                        prefs.set_cache_size_label(size, unit);
+                    }
+                }
+            ),
+        );
     }
 }
 
@@ -100,6 +129,7 @@ mod imp {
     #[template(resource = "/com/gitee/gmg137/NeteaseCloudMusicGtk4/gtk/preferences.ui")]
     pub struct NeteaseCloudMusicGtk4Preferences {
         pub settings: OnceCell<Settings>,
+        pub sender: OnceCell<Sender<Action>>,
         #[template_child]
         pub exit_switch: TemplateChild<Switch>,
         #[template_child]
@@ -113,6 +143,10 @@ mod imp {
         #[template_child]
         pub cache_clear: TemplateChild<adw::ComboRow>,
         #[template_child]
+        pub cache_size_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub clear_cache_button: TemplateChild<Button>,
+        #[template_child]
         pub desktop_lyrics: TemplateChild<Switch>,
     }
 
@@ -124,10 +158,50 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             klass.bind_template();
+            klass.bind_template_callbacks();
         }
 
         fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
             obj.init_template();
+        }
+    }
+
+    #[gtk::template_callbacks]
+    impl NeteaseCloudMusicGtk4Preferences {
+        #[template_callback]
+        fn clear_cache_clicked_cb(&self) {
+            let btn = self.clear_cache_button.get();
+            btn.set_sensitive(false);
+            let sender = self.sender.get().cloned();
+            let (tx, rx) = async_channel::bounded(1);
+            std::thread::spawn(move || {
+                let res = crate::path::clear_cache();
+                let size = crate::path::get_cache_size();
+                let _ = tx.send_blocking((res.is_ok(), size));
+            });
+            let prefs = self.obj().clone();
+            crate::MAINCONTEXT.spawn_local_with_priority(
+                Priority::DEFAULT_IDLE,
+                clone!(
+                    #[weak]
+                    prefs,
+                    #[weak]
+                    btn,
+                    async move {
+                        if let Ok((ok, (size, unit))) = rx.recv().await {
+                            prefs.set_cache_size_label(size, unit);
+                            btn.set_sensitive(true);
+                            if ok {
+                                if let Some(sender) = sender {
+                                    let _ = sender
+                                        .send(Action::AddToast(gettext("Cache cleared.")))
+                                        .await;
+                                }
+                            }
+                        }
+                    }
+                ),
+            );
         }
     }
 

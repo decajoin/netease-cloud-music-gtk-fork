@@ -115,18 +115,27 @@ impl SearchSongPage {
         songs_list.init_new_list(sis, likes);
         self.apply_filter();
 
-        // 订阅窗口当前播放歌曲变化，使 ▶️ 指示符跟随播放进度。
+        // 订阅窗口当前播放歌曲与收藏状态变化，使 ▶️ 与红心实时同步。
         if let Some(window) = self
             .root()
             .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
         {
             if !imp.subscribed.get() {
                 imp.subscribed.set(true);
-                let songs_list = songs_list.downgrade();
+                let songs_list_weak = songs_list.downgrade();
                 window.connect_local("current-song-changed", false, move |args| {
                     let id = args[1].get::<u64>().unwrap_or(0);
-                    if let Some(songs_list) = songs_list.upgrade() {
+                    if let Some(songs_list) = songs_list_weak.upgrade() {
                         songs_list.update_playing_song(id);
+                    }
+                    None
+                });
+                let songs_list_weak = songs_list.downgrade();
+                window.connect_local("song-like-changed", false, move |args| {
+                    let id = args[1].get::<u64>().unwrap_or(0);
+                    let liked = args[2].get::<bool>().unwrap_or(false);
+                    if let Some(songs_list) = songs_list_weak.upgrade() {
+                        songs_list.update_song_like(id, liked);
                     }
                     None
                 });
@@ -334,6 +343,22 @@ impl SearchSongPage {
     #[template_callback]
     fn stop_search_cb(&self) {
         self.imp().search_entry.set_text("");
+    }
+
+    #[template_callback]
+    fn locate_button_clicked_cb(&self) {
+        let current_id = self
+            .root()
+            .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+            .map(|w| w.current_song_id())
+            .unwrap_or(0);
+        if !self.imp().songs_list.scroll_to_song(current_id) {
+            if let Some(sender) = self.imp().sender.get() {
+                let _ = sender.send_blocking(Action::AddToast(gettext(
+                    "Current song is not in this list",
+                )));
+            }
+        }
     }
 
     #[template_callback]

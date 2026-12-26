@@ -601,5 +601,25 @@ msgstr "搜索歌曲、歌手或专辑..."
 msgid "Matched {matched} / {total} songs"
 msgstr "匹配 {matched} / 共 {total} 首"
 
+#: data/gtk/songlist-page.ui data/gtk/search-song-page.ui
+msgid "Locate currently playing song"
+msgstr "定位到当前播放歌曲"
+
+#: src/gui/songlist_page.rs src/gui/search_song_page.rs
+msgid "Current song is not in this list"
+msgstr "当前播放歌曲不在此列表中"
+
+#: data/gtk/preferences.ui
+msgid "Cache size"
+msgstr "缓存占用"
+
+#: data/gtk/preferences.ui
+msgid "Calculating..."
+msgstr "计算中..."
+
+#: data/gtk/preferences.ui
+msgid "Clear Now"
+msgstr "立即清理"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

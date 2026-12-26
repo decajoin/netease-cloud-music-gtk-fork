@@ -199,6 +199,61 @@ impl SongListView {
         }
     }
 
+    // 跨页面同步单曲的红心/收藏状态
+    pub fn update_song_like(&self, song_id: u64, liked: bool) {
+        let listbox = self.list_box();
+        let mut child = listbox.first_child();
+        while let Some(widget) = child {
+            if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
+                if row.get_song_info().map(|si| si.id == song_id).unwrap_or(false) {
+                    row.set_property("like", liked);
+                }
+            }
+            child = widget.next_sibling();
+        }
+    }
+
+    // 滚动定位并高亮选中指定 song_id 的行（忽略当前被搜索过滤隐藏的行）
+    pub fn scroll_to_song(&self, song_id: u64) -> bool {
+        if song_id == 0 {
+            return false;
+        }
+        let tokens = self.imp().filter_tokens.borrow();
+        let listbox = self.list_box();
+        let mut child = listbox.first_child();
+        while let Some(widget) = child {
+            if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
+                if let Some(si) = row.get_song_info() {
+                    if si.id == song_id && (tokens.is_empty() || song_matches_tokens(&si, &tokens)) {
+                        listbox.select_row(Some(&row));
+                        let scroll_win = self.imp().scroll_win.get();
+                        let listbox_weak = listbox.downgrade();
+                        let row_weak = row.downgrade();
+                        glib::idle_add_local_once(move || {
+                            if let (Some(listbox), Some(row)) =
+                                (listbox_weak.upgrade(), row_weak.upgrade())
+                            {
+                                if let Some(pt) =
+                                    row.compute_point(&listbox, &graphene::Point::zero())
+                                {
+                                    let vadj = scroll_win.vadjustment();
+                                    let page = vadj.page_size();
+                                    let row_h = row.height() as f64;
+                                    let target = (pt.y() as f64 + row_h / 2.0 - page / 2.0)
+                                        .clamp(vadj.lower(), (vadj.upper() - page).max(vadj.lower()));
+                                    vadj.set_value(target);
+                                }
+                            }
+                        });
+                        return true;
+                    }
+                }
+            }
+            child = widget.next_sibling();
+        }
+        false
+    }
+
     pub fn emit_row_activated(&self, row: &SonglistRow) {
         self.emit_by_name::<()>("row-activated", &[&row]);
     }

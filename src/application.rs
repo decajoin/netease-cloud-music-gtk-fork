@@ -12,7 +12,6 @@ use ncm_api::{
 use once_cell::sync::{Lazy, OnceCell};
 use std::{
     cell::RefCell,
-    fs,
     path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
@@ -1575,11 +1574,12 @@ impl NeteaseCloudMusicGtk4Application {
     }
 
     fn show_prefrerences(&self) {
-        let window = self.active_window().unwrap();
+        let Some(window) = self.imp().window.get().and_then(WeakRef::upgrade) else {
+            return;
+        };
         let preferences = NeteaseCloudMusicGtk4Preferences::new();
-
-        let (size, unit) = crate::path::get_cache_size();
-        preferences.set_cache_size_label(size, unit);
+        preferences.set_sender(self.imp().sender.clone());
+        preferences.refresh_cache_size();
 
         preferences.present(Some(&window));
     }
@@ -1632,11 +1632,10 @@ impl NeteaseCloudMusicGtk4Application {
         let settings = Settings::new(crate::APP_ID);
         let cache_clear = settings.uint("cache-clear");
         let flag = settings.boolean("cache-clear-flag");
-        let cache_path = CACHE.clone();
         MAINCONTEXT.spawn_local_with_priority(Priority::LOW, async move {
             match cache_clear {
                 1 => {
-                    if remove_all_file(cache_path).is_ok() {
+                    if crate::path::clear_cache().is_ok() {
                         sender
                             .send(Action::AddToast(gettext("Cache cleared.")))
                             .await
@@ -1646,7 +1645,7 @@ impl NeteaseCloudMusicGtk4Application {
                 2 => {
                     if let Ok(datetime) = glib::DateTime::now_local() {
                         if datetime.day_of_week() == 1 && !flag {
-                            if remove_all_file(cache_path).is_ok() {
+                            if crate::path::clear_cache().is_ok() {
                                 sender
                                     .send(Action::AddToast(gettext("Cache cleared.")))
                                     .await
@@ -1661,7 +1660,7 @@ impl NeteaseCloudMusicGtk4Application {
                 3 => {
                     if let Ok(datetime) = glib::DateTime::now_local() {
                         if datetime.day_of_month() == 1 && !flag {
-                            if remove_all_file(cache_path).is_ok() {
+                            if crate::path::clear_cache().is_ok() {
                                 sender
                                     .send(Action::AddToast(gettext("Cache cleared.")))
                                     .await
@@ -1688,15 +1687,4 @@ impl Default for NeteaseCloudMusicGtk4Application {
             .downcast()
             .unwrap()
     }
-}
-
-fn remove_all_file(path: PathBuf) -> anyhow::Result<()> {
-    for entry in fs::read_dir(path)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.is_file() {
-            fs::remove_file(path)?;
-        }
-    }
-    Ok(())
 }

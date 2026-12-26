@@ -202,9 +202,14 @@ mod imp {
 
         fn signals() -> &'static [Signal] {
             static SIGNALS: Lazy<Vec<Signal>> = Lazy::new(|| {
-                vec![Signal::builder("current-song-changed")
-                    .param_types([u64::static_type()])
-                    .build()]
+                vec![
+                    Signal::builder("current-song-changed")
+                        .param_types([u64::static_type()])
+                        .build(),
+                    Signal::builder("song-like-changed")
+                        .param_types([u64::static_type(), bool::static_type()])
+                        .build(),
+                ]
             });
             SIGNALS.as_ref()
         }
@@ -393,6 +398,7 @@ impl NeteaseCloudMusicGtk4Window {
         } else {
             imp.user_like_song_remove(&id);
         }
+        self.emit_by_name::<()>("song-like-changed", &[&id, &val]);
     }
 
     pub fn set_user_like_songs(&self, song_ids: &[u64]) {

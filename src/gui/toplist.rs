@@ -95,18 +95,27 @@ impl TopListView {
         songs_list.init_new_list(sis, likes);
         songs_list.set_property("no-act-remove", true);
 
-        // 订阅窗口当前播放歌曲变化，使 ▶️ 指示符跟随播放进度。
+        // 订阅窗口当前播放歌曲与收藏状态变化，使指示符和红心实时同步。
         if let Some(window) = self
             .root()
             .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
         {
             if !imp.subscribed.get() {
                 imp.subscribed.set(true);
-                let songs_list = songs_list.downgrade();
+                let songs_list_weak = songs_list.downgrade();
                 window.connect_local("current-song-changed", false, move |args| {
                     let id = args[1].get::<u64>().unwrap_or(0);
-                    if let Some(songs_list) = songs_list.upgrade() {
+                    if let Some(songs_list) = songs_list_weak.upgrade() {
                         songs_list.update_playing_song(id);
+                    }
+                    None
+                });
+                let songs_list_weak = songs_list.downgrade();
+                window.connect_local("song-like-changed", false, move |args| {
+                    let id = args[1].get::<u64>().unwrap_or(0);
+                    let liked = args[2].get::<bool>().unwrap_or(false);
+                    if let Some(songs_list) = songs_list_weak.upgrade() {
+                        songs_list.update_song_like(id, liked);
                     }
                     None
                 });

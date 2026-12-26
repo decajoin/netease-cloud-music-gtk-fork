@@ -9,11 +9,9 @@ use std::{fs, io};
 
 use gtk::glib;
 use log::*;
-use once_cell::sync::{Lazy, OnceCell};
+use once_cell::sync::Lazy;
 
 use crate::config;
-
-static CACHE_SIZE: OnceCell<u64> = OnceCell::new();
 
 pub static DATA: Lazy<PathBuf> = Lazy::new(|| {
     let mut path = glib::user_data_dir();
@@ -67,17 +65,19 @@ pub fn get_music_cache_path(id: u64, rate: u32) -> PathBuf {
 }
 
 pub fn get_cache_size() -> (f64, String) {
-    let size: u64 = {
-        match CACHE_SIZE.get() {
-            Some(s) => s.to_owned(),
-            None => {
-                let s = get_dir_size(CACHE.clone());
-                CACHE_SIZE.set(s).unwrap();
-                s
-            }
-        }
-    };
+    let size = get_dir_size(CACHE.clone());
     dir_size_with_unit(size)
+}
+
+pub fn clear_cache() -> io::Result<()> {
+    for entry in fs::read_dir(CACHE.as_path())? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_file() {
+            fs::remove_file(path)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn get_dir_size(path: impl Into<PathBuf>) -> u64 {
@@ -104,10 +104,25 @@ pub fn get_dir_size(path: impl Into<PathBuf>) -> u64 {
 
 pub fn dir_size_with_unit(dir_size: u64) -> (f64, String) {
     const BYTE_UNITS: &[&str] = &["B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
-    let dir_size = dir_size as f64 + 1.0;
+    if dir_size == 0 {
+        return (0.0, BYTE_UNITS[0].to_string());
+    }
+    let dir_size = dir_size as f64;
     let exponent = std::cmp::min(dir_size.log(1024.0).floor() as usize, BYTE_UNITS.len() - 1);
     (
         dir_size / 1024usize.pow(exponent as u32) as f64,
         BYTE_UNITS[exponent].to_string(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dir_size_with_unit;
+
+    #[test]
+    fn test_dir_size_with_unit() {
+        assert_eq!(dir_size_with_unit(0), (0.0, "B".to_string()));
+        assert_eq!(dir_size_with_unit(1024), (1.0, "kB".to_string()));
+        assert_eq!(dir_size_with_unit(1024 * 1024), (1.0, "MB".to_string()));
+    }
 }

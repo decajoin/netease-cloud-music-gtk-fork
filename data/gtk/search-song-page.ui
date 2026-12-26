@@ -67,6 +67,18 @@
                                             </object>
                                         </child>
                                         <child>
+                                            <object class="GtkButton" id="locate_button">
+                                                <property name="halign">start</property>
+                                                <property name="valign">center</property>
+                                                <property name="icon-name">find-location-symbolic</property>
+                                                <signal name="clicked" handler="locate_button_clicked_cb" swapped="true" />
+                                                <property name="tooltip-text" translatable="yes">Locate currently playing song</property>
+                                                <style>
+                                                    <class name="circular" />
+                                                </style>
+                                            </object>
+                                        </child>
+                                        <child>
                                             <object class="GtkSearchEntry" id="search_entry">
                                                 <property name="halign">end</property>
                                                 <property name="valign">center</property>

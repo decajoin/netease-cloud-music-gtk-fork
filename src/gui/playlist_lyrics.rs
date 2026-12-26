@@ -90,7 +90,7 @@ impl PlayListLyricsPage {
         songs_list.init_new_list(sis, likes);
     }
 
-    // 在页面挂载到窗口后调用：订阅 current-song-changed 并刷新当前曲目指示符。
+    // 在页面挂载到窗口后调用：订阅 current-song-changed / song-like-changed 并定位到当前曲目。
     pub fn bind_current_song(&self, window: &crate::window::NeteaseCloudMusicGtk4Window) {
         let imp = self.imp();
         if !imp.subscribed.get() {
@@ -103,8 +103,19 @@ impl PlayListLyricsPage {
                 }
                 None
             });
+            let songs_list = imp.songs_list.get().downgrade();
+            window.connect_local("song-like-changed", false, move |args| {
+                let id = args[1].get::<u64>().unwrap_or(0);
+                let liked = args[2].get::<bool>().unwrap_or(false);
+                if let Some(songs_list) = songs_list.upgrade() {
+                    songs_list.update_song_like(id, liked);
+                }
+                None
+            });
         }
-        imp.songs_list.get().update_playing_song(window.current_song_id());
+        let current_id = window.current_song_id();
+        imp.songs_list.get().update_playing_song(current_id);
+        imp.songs_list.get().scroll_to_song(current_id);
     }
 
     pub fn update_lyrics_text(&self, text: &str) {

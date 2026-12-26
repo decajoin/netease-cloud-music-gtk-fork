@@ -79,6 +79,22 @@
                                 </property>
                             </object>
                         </child>
+                        <child>
+                            <object class="AdwActionRow" id="cache_size_row">
+                                <property name="title" translatable="yes">Cache size</property>
+                                <property name="subtitle" translatable="yes">Calculating...</property>
+                                <child>
+                                    <object class="GtkButton" id="clear_cache_button">
+                                        <property name="label" translatable="yes">Clear Now</property>
+                                        <property name="valign">center</property>
+                                        <signal name="clicked" handler="clear_cache_clicked_cb" swapped="true" />
+                                        <style>
+                                            <class name="destructive-action" />
+                                        </style>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
                     </object>
                 </child>
                 <child>
