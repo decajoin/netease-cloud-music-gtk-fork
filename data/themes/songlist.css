@@ -666,32 +666,36 @@ button.player-play-btn:active {
     opacity: 0.65;
 }
 
-scale.player-seek-scale trough {
+scale.player-seek-scale > trough {
     min-height: 4px;
     border-radius: 999px;
     background-color: alpha(@theme_fg_color, 0.16);
 }
 
-scale.player-seek-scale highlight {
+scale.player-seek-scale > trough > highlight {
     min-height: 4px;
     border-radius: 999px;
     background-color: #e5484d;
     background-image: none;
 }
 
-scale.player-seek-scale slider {
-    min-width: 11px;
-    min-height: 11px;
+scale.player-seek-scale > trough > slider {
+    min-width: 12px;
+    min-height: 12px;
     margin: -4px;
-    border-radius: 999px;
+    padding: 0px;
+    border: none;
+    border-radius: 100%;
     background-color: #ffffff;
-    border: 1px solid rgba(0, 0, 0, 0.18);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.30);
-    transition: transform 120ms ease;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14), 0 1px 4px rgba(0, 0, 0, 0.30);
+    transition: transform 140ms ease, box-shadow 140ms ease;
 }
 
-scale.player-seek-scale:hover slider {
-    min-width: 13px;
-    min-height: 13px;
-    margin: -5px;
+scale.player-seek-scale:hover > trough > slider {
+    transform: scale(1.18);
+    box-shadow: 0 0 0 1px rgba(229, 72, 77, 0.32), 0 2px 6px rgba(0, 0, 0, 0.36);
+}
+
+scale.player-seek-scale:active > trough > slider {
+    transform: scale(1.24);
 }
