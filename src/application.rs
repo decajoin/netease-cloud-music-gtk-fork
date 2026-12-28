@@ -174,6 +174,7 @@ pub enum Action {
     // playlist
     ToPlayListLyricsPage(Vec<SongInfo>, SongInfo),
     UpdateLyrics(SongInfo, u64),
+    FetchSongComments(u64, u32, ActionCallback<Option<SongCommentsPage>>),
     RemoveFromPlayList(SongInfo),
 
     // page routing
@@ -1792,6 +1793,17 @@ impl NeteaseCloudMusicGtk4Application {
                     }
                     // 更新歌词高亮位置
                     window.update_lyrics_timestamp(time);
+                });
+            }
+            Action::FetchSongComments(song_id, offset, callback) => {
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    match ncmapi.song_comments(song_id, offset, 20).await {
+                        Ok(page) => callback(Some(page)),
+                        Err(err) => {
+                            error!("获取歌曲评论失败 (song_id={}): {:?}", song_id, err);
+                            callback(None);
+                        }
+                    }
                 });
             }
             Action::RemoveFromPlayList(song_info) => {

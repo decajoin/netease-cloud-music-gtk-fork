@@ -25,9 +25,21 @@ use crate::{
         songlist_row::SonglistRow,
         songlist_view::{SongListView, ensure_songlist_css},
     },
+    model::ImageDownloadImpl,
+    ncmapi::{SongComment, SongCommentsPage},
     path::CACHE,
     utils::{gettext_f, make_blurred_ambient_texture},
 };
+
+pub(crate) fn format_compact_count(count: u64) -> String {
+    if count >= 100_000_000 {
+        format!("{:.1}亿", count as f64 / 100_000_000.0)
+    } else if count >= 10_000 {
+        format!("{:.1}万", count as f64 / 10_000.0)
+    } else {
+        count.to_string()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LyricGroup {
@@ -194,6 +206,7 @@ impl PlayListLyricsPage {
         if si.id == 0 {
             return;
         }
+        let prev_song_id = imp.current_song.borrow().as_ref().map(|s| s.id).unwrap_or(0);
         imp.current_song.replace(Some(si.clone()));
         let meta = if si.album.is_empty() {
             si.singer.clone()
@@ -204,6 +217,14 @@ impl PlayListLyricsPage {
         imp.mini_meta_label.set_label(&meta);
         imp.big_title_label.set_label(&si.name);
         imp.big_meta_label.set_label(&meta);
+
+        // 切歌时重置评论缓存；若当前正停留在评论页则自动加载新歌评论
+        if prev_song_id != si.id {
+            self.reset_comments_state();
+            if imp.right_stack.visible_child_name().as_deref() == Some("comments") {
+                self.load_comments(si.id, 0);
+            }
+        }
 
         // 同一张封面不重复解码和模糊
         if imp.cover_album_id.get() == si.album_id && si.album_id != 0 {
@@ -390,6 +411,298 @@ impl PlayListLyricsPage {
         imp.scroll_lyrics_win.vadjustment().set_value(0.0);
     }
 
+    fn reset_comments_state(&self) {
+        let imp = self.imp();
+        imp.comments_song_id.set(0);
+        imp.comments_offset.set(0);
+        imp.comments_loading.set(false);
+        imp.comments_load_more_btn.replace(None);
+        imp.comments_spinner.set_spinning(false);
+        imp.comments_status_label.set_visible(false);
+        imp.comments_tab_btn.set_label(&gettext("Comments"));
+        let box_w = imp.comments_box.get();
+        while let Some(child) = box_w.last_child() {
+            box_w.remove(&child);
+        }
+    }
+
+    pub fn load_comments(&self, song_id: u64, offset: u32) {
+        let imp = self.imp();
+        if song_id == 0 || imp.comments_loading.get() {
+            return;
+        }
+        let Some(sender) = imp.sender.get().cloned() else {
+            return;
+        };
+
+        imp.comments_loading.set(true);
+        if offset == 0 {
+            imp.comments_song_id.set(song_id);
+            imp.comments_offset.set(0);
+            imp.comments_load_more_btn.replace(None);
+            let box_w = imp.comments_box.get();
+            while let Some(child) = box_w.last_child() {
+                box_w.remove(&child);
+            }
+            imp.comments_status_label.set_visible(false);
+            imp.comments_spinner.set_spinning(true);
+            imp.comments_scroll.vadjustment().set_value(0.0);
+        } else if let Some(btn) = imp.comments_load_more_btn.borrow().as_ref() {
+            btn.set_sensitive(false);
+            btn.set_label(&gettext("Loading more content..."));
+        }
+
+        let page_weak = SendWeakRef::from(self.downgrade());
+        let _ = sender.send_blocking(Action::FetchSongComments(
+            song_id,
+            offset,
+            Arc::new(move |res| {
+                if let Some(page) = page_weak.upgrade() {
+                    page.on_comments_loaded(song_id, offset, res);
+                }
+            }),
+        ));
+    }
+
+    fn on_comments_loaded(
+        &self,
+        song_id: u64,
+        offset: u32,
+        res: Option<SongCommentsPage>,
+    ) {
+        let imp = self.imp();
+        // 防止切歌后旧请求回包覆盖新歌曲评论
+        let cur_id = imp.current_song.borrow().as_ref().map(|s| s.id).unwrap_or(0);
+        if cur_id != 0 && cur_id != song_id {
+            return;
+        }
+        imp.comments_loading.set(false);
+        imp.comments_spinner.set_spinning(false);
+
+        let comments_box = imp.comments_box.get();
+        if let Some(old_btn) = imp.comments_load_more_btn.borrow_mut().take() {
+            comments_box.remove(&old_btn);
+        }
+
+        let Some(data) = res else {
+            if offset == 0 {
+                imp.comments_song_id.set(0);
+                imp.comments_status_label
+                    .set_label(&gettext("Failed to load comments"));
+                imp.comments_status_label.set_visible(true);
+            }
+            return;
+        };
+
+        if offset == 0 {
+            if data.total > 0 {
+                imp.comments_tab_btn.set_label(&format!(
+                    "{} ({})",
+                    gettext("Comments"),
+                    format_compact_count(data.total)
+                ));
+            } else {
+                imp.comments_tab_btn.set_label(&gettext("Comments"));
+            }
+
+            if data.hot_comments.is_empty() && data.comments.is_empty() {
+                imp.comments_status_label
+                    .set_label(&gettext("No comments yet"));
+                imp.comments_status_label.set_visible(true);
+                return;
+            }
+
+            if !data.hot_comments.is_empty() {
+                let hot_hdr = Label::builder()
+                    .label(&gettext_f(
+                        "Hot Comments ({num})",
+                        &[("num", &data.hot_comments.len().to_string())],
+                    ))
+                    .halign(Align::Start)
+                    .build();
+                hot_hdr.add_css_class("comment-section-title");
+                comments_box.append(&hot_hdr);
+
+                for c in &data.hot_comments {
+                    comments_box.append(&self.build_comment_card(c, true));
+                }
+            }
+
+            if !data.comments.is_empty() {
+                let latest_hdr = Label::builder()
+                    .label(&if data.total > 0 {
+                        gettext_f(
+                            "Latest Comments ({num})",
+                            &[("num", &format_compact_count(data.total))],
+                        )
+                    } else {
+                        gettext("Latest Comments")
+                    })
+                    .halign(Align::Start)
+                    .margin_top(if data.hot_comments.is_empty() { 0 } else { 10 })
+                    .build();
+                latest_hdr.add_css_class("comment-section-title");
+                comments_box.append(&latest_hdr);
+            }
+        }
+
+        let added = data.comments.len() as u32;
+        for c in &data.comments {
+            comments_box.append(&self.build_comment_card(c, false));
+        }
+
+        let next_offset = offset + added;
+        imp.comments_offset.set(next_offset);
+
+        if data.more && added > 0 {
+            let more_btn = Button::builder()
+                .label(&gettext("Load More Comments"))
+                .halign(Align::Center)
+                .margin_top(6)
+                .focus_on_click(false)
+                .build();
+            more_btn.add_css_class("lyrics-mode-pill");
+            let page_weak = self.downgrade();
+            more_btn.connect_clicked(move |_| {
+                if let Some(page) = page_weak.upgrade() {
+                    let next = page.imp().comments_offset.get();
+                    page.load_comments(song_id, next);
+                }
+            });
+            comments_box.append(&more_btn);
+            imp.comments_load_more_btn.replace(Some(more_btn));
+        }
+    }
+
+    fn build_comment_card(&self, comment: &SongComment, is_hot: bool) -> gtk::Box {
+        let card = gtk::Box::builder()
+            .orientation(Orientation::Horizontal)
+            .spacing(12)
+            .hexpand(true)
+            .build();
+        card.add_css_class("comment-card");
+        if is_hot {
+            card.add_css_class("comment-card-hot");
+        }
+
+        let avatar = adw::Avatar::new(34, Some(&comment.user_name), true);
+        avatar.set_valign(Align::Start);
+        avatar.set_margin_top(2);
+        if !comment.avatar_url.is_empty() {
+            let mut path = CACHE.clone();
+            if comment.user_id != 0 {
+                path.push(format!("user-avatar-{}.jpg", comment.user_id));
+            } else {
+                path.push(format!("comment-avatar-{}.jpg", comment.comment_id));
+            }
+            if let Ok(texture) = gdk::Texture::from_filename(&path) {
+                avatar.set_custom_image(Some(&texture));
+            } else if let Some(sender) = self.imp().sender.get() {
+                avatar.set_from_net(comment.avatar_url.clone(), path, (68, 68), sender);
+            }
+        }
+        card.append(&avatar);
+
+        let body_col = gtk::Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(5)
+            .hexpand(true)
+            .build();
+
+        // Top meta bar: nickname + time/IP + like count
+        let meta_row = gtk::Box::builder()
+            .orientation(Orientation::Horizontal)
+            .spacing(8)
+            .hexpand(true)
+            .valign(Align::Center)
+            .build();
+
+        let author_lbl = Label::builder()
+            .label(&comment.user_name)
+            .halign(Align::Start)
+            .ellipsize(pango::EllipsizeMode::End)
+            .max_width_chars(24)
+            .build();
+        author_lbl.add_css_class("comment-author");
+        meta_row.append(&author_lbl);
+
+        let mut meta_parts = Vec::new();
+        if !comment.time_str.is_empty() {
+            meta_parts.push(comment.time_str.clone());
+        }
+        if let Some(ip) = &comment.ip_location {
+            meta_parts.push(ip.clone());
+        }
+        if !meta_parts.is_empty() {
+            let meta_lbl = Label::builder()
+                .label(&meta_parts.join(" · "))
+                .halign(Align::Start)
+                .hexpand(true)
+                .ellipsize(pango::EllipsizeMode::End)
+                .build();
+            meta_lbl.add_css_class("comment-meta");
+            meta_row.append(&meta_lbl);
+        } else {
+            let spacer = gtk::Box::new(Orientation::Horizontal, 0);
+            spacer.set_hexpand(true);
+            meta_row.append(&spacer);
+        }
+
+        if comment.liked_count > 0 {
+            let likes_box = gtk::Box::builder()
+                .orientation(Orientation::Horizontal)
+                .spacing(4)
+                .halign(Align::End)
+                .valign(Align::Center)
+                .build();
+            likes_box.add_css_class("comment-likes");
+            let icon = Image::builder()
+                .icon_name("heart-outline-symbolic")
+                .pixel_size(12)
+                .build();
+            let count_lbl = Label::new(Some(&format_compact_count(comment.liked_count)));
+            likes_box.append(&icon);
+            likes_box.append(&count_lbl);
+            meta_row.append(&likes_box);
+        }
+
+        body_col.append(&meta_row);
+
+        let content_lbl = Label::builder()
+            .label(&comment.content)
+            .xalign(0.0)
+            .halign(Align::Fill)
+            .hexpand(true)
+            .wrap(true)
+            .wrap_mode(pango::WrapMode::WordChar)
+            .build();
+        content_lbl.add_css_class("comment-body");
+        body_col.append(&content_lbl);
+
+        if let Some(reply) = &comment.be_replied {
+            let reply_box = gtk::Box::builder()
+                .orientation(Orientation::Vertical)
+                .hexpand(true)
+                .margin_top(2)
+                .build();
+            reply_box.add_css_class("comment-reply-box");
+            let reply_lbl = Label::builder()
+                .label(&format!("@{}：{}", reply.user_name, reply.content))
+                .xalign(0.0)
+                .halign(Align::Fill)
+                .hexpand(true)
+                .wrap(true)
+                .wrap_mode(pango::WrapMode::WordChar)
+                .build();
+            reply_lbl.add_css_class("comment-reply-text");
+            reply_box.append(&reply_lbl);
+            body_col.append(&reply_box);
+        }
+
+        card.append(&body_col);
+        card
+    }
+
     pub fn update_lyrics_highlight(&self, time_ms: u64) {
         let active = {
             let groups = self.imp().lyric_groups.borrow();
@@ -530,11 +843,25 @@ mod imp {
         #[template_child]
         pub mini_meta_label: TemplateChild<Label>,
         #[template_child]
+        pub lyrics_tab_btn: TemplateChild<ToggleButton>,
+        #[template_child]
+        pub comments_tab_btn: TemplateChild<ToggleButton>,
+        #[template_child]
+        pub right_stack: TemplateChild<Stack>,
+        #[template_child]
         pub scroll_lyrics_win: TemplateChild<ScrolledWindow>,
         #[template_child]
         pub lyrics_box: TemplateChild<Box>,
         #[template_child]
         pub status_label: TemplateChild<Label>,
+        #[template_child]
+        pub comments_scroll: TemplateChild<ScrolledWindow>,
+        #[template_child]
+        pub comments_box: TemplateChild<Box>,
+        #[template_child]
+        pub comments_spinner: TemplateChild<Spinner>,
+        #[template_child]
+        pub comments_status_label: TemplateChild<Label>,
 
         pub(crate) scrolled: Arc<Mutex<usize>>,
         pub(crate) scroll_anim_gen: Rc<Cell<u64>>,
@@ -548,6 +875,10 @@ mod imp {
         pub last_active: Cell<Option<usize>>,
         pub loaded_song_id: Cell<u64>,
         pub cover_album_id: Cell<u64>,
+        pub comments_song_id: Cell<u64>,
+        pub comments_offset: Cell<u32>,
+        pub comments_loading: Cell<bool>,
+        pub comments_load_more_btn: RefCell<Option<Button>>,
     }
 
     #[glib::object_subclass]
@@ -617,6 +948,29 @@ mod imp {
                 self.mini_track_bar.set_visible(false);
             }
         }
+
+        #[template_callback]
+        fn lyrics_tab_toggled_cb(&self, btn: &ToggleButton) {
+            if btn.is_active() {
+                self.right_stack.set_visible_child_name("lyrics");
+            }
+        }
+
+        #[template_callback]
+        fn comments_tab_toggled_cb(&self, btn: &ToggleButton) {
+            if btn.is_active() {
+                self.right_stack.set_visible_child_name("comments");
+                let song_id = self
+                    .current_song
+                    .borrow()
+                    .as_ref()
+                    .map(|s| s.id)
+                    .unwrap_or(0);
+                if song_id != 0 && self.comments_song_id.get() != song_id {
+                    self.obj().load_comments(song_id, 0);
+                }
+            }
+        }
     }
 
     impl ObjectImpl for PlayListLyricsPage {
@@ -662,7 +1016,15 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::{find_active_group_index, group_lyrics_by_timestamp};
+    use super::{find_active_group_index, format_compact_count, group_lyrics_by_timestamp};
+
+    #[test]
+    fn test_format_compact_count() {
+        assert_eq!(format_compact_count(0), "0");
+        assert_eq!(format_compact_count(999), "999");
+        assert_eq!(format_compact_count(12_345), "1.2万");
+        assert_eq!(format_compact_count(150_000_000), "1.5亿");
+    }
 
     #[test]
     fn test_group_lyrics_and_find_active() {
