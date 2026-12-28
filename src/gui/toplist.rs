@@ -4,24 +4,30 @@
 // Distributed under terms of the GPL-3.0-or-later license.
 //
 use crate::{
-    application::Action, gui::songlist_view::SongListView, model::ImageDownloadImpl, path::CACHE,
+    application::Action,
+    gui::songlist_view::{SongListView, ensure_songlist_css},
+    model::ImageDownloadImpl,
+    path::CACHE,
     utils::*,
 };
 use adw::{ActionRow, prelude::ActionRowExt, subclass::prelude::BinImpl};
 use async_channel::Sender;
 use gettextrs::gettext;
-use gtk::{CompositeTemplate, glib, prelude::*, subclass::prelude::*, *};
+use glib::SendWeakRef;
+use gtk::{CompositeTemplate, gdk, glib, prelude::*, subclass::prelude::*, *};
 use ncm_api::{SongInfo, TopList};
 use once_cell::sync::OnceCell;
 use std::{
     cell::{Cell, RefCell},
+    path::Path,
     rc::Rc,
+    sync::Arc,
 };
 
 glib::wrapper! {
     pub struct TopListView(ObjectSubclass<imp::TopListView>)
         @extends adw::Bin, Widget, Paned,
-        @implements Accessible, Orientable, ConstraintTarget,Buildable;
+        @implements Accessible, Orientable, ConstraintTarget, Buildable;
 }
 
 impl Default for TopListView {
@@ -39,6 +45,12 @@ impl TopListView {
         self.imp().sender.set(sender).unwrap();
     }
 
+    fn apply_cover_from_file(&self, path: &Path) {
+        if let Ok(texture) = gdk::Texture::from_filename(path) {
+            self.imp().cover_image.set_paintable(Some(&texture));
+        }
+    }
+
     pub fn init_sidebar(&self, list: Vec<TopList>) {
         let imp = self.imp();
         let sidebar = imp.sidebar.get();
@@ -50,31 +62,33 @@ impl TopListView {
                 .activatable(true)
                 .title(glib::markup_escape_text(&t.name))
                 .title_lines(1)
-                .subtitle(&t.update)
+                .subtitle(glib::markup_escape_text(&t.update))
                 .build();
             let mut path = CACHE.clone();
             path.push(format!("{}-toplist.jpg", t.id));
-            let image = gtk::Image::from_icon_name("image-missing-symbolic");
+            let image = gtk::Image::from_icon_name("audio-x-generic-symbolic");
+            image.set_pixel_size(38);
 
-            // download cover
             if !path.exists() {
                 image.set_from_net(t.cover.to_owned(), path, (140, 140), sender);
             } else {
                 image.set_from_file(Some(&path));
             }
 
-            image.set_pixel_size(40);
-            action.add_prefix(&image);
+            let cover_box = gtk::Box::builder()
+                .width_request(38)
+                .height_request(38)
+                .halign(Align::Center)
+                .valign(Align::Center)
+                .overflow(Overflow::Hidden)
+                .css_classes(["toplist-sidebar-cover"])
+                .build();
+            cover_box.append(&image);
+            action.add_prefix(&cover_box);
             sidebar.append(&action);
             if !select {
                 sidebar.select_row(Some(&action));
                 select = true;
-
-                // 加载初始选中的榜单封面
-                let mut path = CACHE.clone();
-                path.push(format!("{}-toplist.jpg", t.id));
-                imp.cover_image
-                    .set_from_net(t.cover.to_owned(), path, (140, 140), sender);
             }
         }
         imp.data.set(list).unwrap();
@@ -94,6 +108,7 @@ impl TopListView {
         songs_list.set_sender(sender.clone());
         songs_list.init_new_list(sis, likes);
         songs_list.set_property("no-act-remove", true);
+        songs_list.set_property("play-from-list", true);
 
         // 订阅窗口当前播放歌曲与收藏状态变化，使指示符和红心实时同步。
         if let Some(window) = self
@@ -139,6 +154,10 @@ mod imp {
         #[template_child]
         pub title_label: TemplateChild<Label>,
         #[template_child]
+        pub update_label: TemplateChild<Label>,
+        #[template_child]
+        pub meta_dot_label: TemplateChild<Label>,
+        #[template_child]
         pub num_label: TemplateChild<Label>,
         #[template_child]
         pub play_button: TemplateChild<Button>,
@@ -151,6 +170,7 @@ mod imp {
         pub sender: OnceCell<Sender<Action>>,
 
         pub subscribed: Cell<bool>,
+        pub active_toplist_id: Cell<u64>,
     }
 
     #[glib::object_subclass]
@@ -192,6 +212,23 @@ mod imp {
             }
         }
 
+        #[template_callback]
+        fn locate_button_clicked_cb(&self) {
+            let current_id = self
+                .obj()
+                .root()
+                .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+                .map(|w| w.current_song_id())
+                .unwrap_or(0);
+            if !self.songs_list.scroll_to_song(current_id) {
+                if let Some(sender) = self.sender.get() {
+                    let _ = sender.send_blocking(Action::AddToast(gettext(
+                        "Current song is not in this list",
+                    )));
+                }
+            }
+        }
+
         pub fn update_toplist_info(&self, index: i32) {
             let songs_list = self.songs_list.get();
             songs_list.set_property("no-act-remove", true);
@@ -199,18 +236,45 @@ mod imp {
 
             let data = self.data.get().unwrap();
             if let Some(info) = data.get(index as usize) {
-                self.sender
-                    .get()
-                    .unwrap()
-                    .send_blocking(Action::GetToplistSongsList(info.id))
+                let toplist_id = info.id;
+                self.active_toplist_id.set(toplist_id);
+
+                let sender = self.sender.get().unwrap();
+                sender
+                    .send_blocking(Action::GetToplistSongsList(toplist_id))
                     .unwrap();
+
                 let mut path = CACHE.clone();
+                path.push(format!("{}-toplist.jpg", toplist_id));
+                if path.exists() {
+                    self.obj().apply_cover_from_file(&path);
+                } else if !info.cover.is_empty() {
+                    self.cover_image
+                        .set_icon_name(Some("audio-x-generic-symbolic"));
+                    let view_weak = SendWeakRef::from(self.obj().downgrade());
+                    let path_cb = path.clone();
+                    let _ = sender.send_blocking(Action::DownloadImage(
+                        info.cover.to_owned(),
+                        path,
+                        280,
+                        280,
+                        Some(Arc::new(move |_| {
+                            if let Some(view) = view_weak.upgrade() {
+                                if view.imp().active_toplist_id.get() == toplist_id {
+                                    view.apply_cover_from_file(&path_cb);
+                                }
+                            }
+                        })),
+                    ));
+                }
 
-                path.push(format!("{}-toplist.jpg", info.id));
-                self.cover_image.set_from_file(Some(path));
-
-                let title = self.title_label.get();
-                title.set_label(&info.name);
+                self.title_label.set_label(&info.name);
+                let has_update = !info.update.is_empty();
+                if has_update {
+                    self.update_label.set_label(&info.update);
+                }
+                self.update_label.set_visible(has_update);
+                self.meta_dot_label.set_visible(has_update);
             }
         }
     }
@@ -218,6 +282,7 @@ mod imp {
     impl ObjectImpl for TopListView {
         fn constructed(&self) {
             self.parent_constructed();
+            ensure_songlist_css();
             setup_ellipsis_tooltip(&self.title_label.get());
         }
     }

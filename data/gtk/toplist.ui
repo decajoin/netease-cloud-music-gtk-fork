@@ -1,12 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
+    <requires lib="gtk" version="4.0" />
     <template class="TopListView" parent="AdwBin">
         <child>
             <object class="GtkPaned">
-                <property name="shrink-start-child">0</property>
+                <property name="shrink-start-child">false</property>
+                <property name="shrink-end-child">false</property>
+                <property name="resize-start-child">false</property>
                 <child>
                     <object class="GtkScrolledWindow">
-                        <property name="width-request">220</property>
+                        <property name="width-request">236</property>
+                        <property name="hscrollbar-policy">never</property>
+                        <style>
+                            <class name="songlist-scroll" />
+                            <class name="toplist-sidebar-scroll" />
+                        </style>
                         <child>
                             <object class="GtkViewport">
                                 <property name="scroll-to-focus">True</property>
@@ -16,6 +24,7 @@
                                         <signal name="row-activated" handler="sidebar_cb" swapped="yes" />
                                         <style>
                                             <class name="navigation-sidebar" />
+                                            <class name="toplist-sidebar" />
                                         </style>
                                     </object>
                                 </child>
@@ -26,29 +35,43 @@
                 <child>
                     <object class="GtkBox">
                         <property name="orientation">vertical</property>
-                        <property name="spacing">20</property>
+                        <property name="hexpand">true</property>
+                        <property name="vexpand">true</property>
+                        <property name="spacing">10</property>
                         <child>
                             <object class="AdwClamp">
+                                <property name="hexpand">true</property>
                                 <property name="margin-top">20</property>
+                                <property name="margin-bottom">4</property>
                                 <property name="margin-start">20</property>
                                 <property name="margin-end">20</property>
-                                <property name="maximum-size">1000</property>
-                                <property name="tightening-threshold">730</property>
+                                <property name="maximum-size">1120</property>
+                                <property name="tightening-threshold">760</property>
                                 <child>
                                     <object class="GtkBox">
                                         <property name="halign">fill</property>
                                         <property name="valign">fill</property>
                                         <property name="hexpand">true</property>
                                         <property name="orientation">horizontal</property>
-                                        <property name="spacing">12</property>
+                                        <property name="spacing">20</property>
                                         <child>
-                                            <object class="GtkFrame">
+                                            <object class="GtkBox">
+                                                <property name="width-request">136</property>
+                                                <property name="height-request">136</property>
+                                                <property name="halign">start</property>
+                                                <property name="valign">center</property>
+                                                <property name="hexpand">false</property>
+                                                <property name="vexpand">false</property>
+                                                <property name="overflow">hidden</property>
+                                                <style>
+                                                    <class name="hero-cover-container" />
+                                                </style>
                                                 <child>
                                                     <object class="GtkImage" id="cover_image">
-                                                        <property name="halign">fill</property>
-                                                        <property name="valign">fill</property>
-                                                        <property name="pixel-size">140</property>
-                                                        <property name="icon-name">image-missing-symbolic</property>
+                                                        <property name="halign">center</property>
+                                                        <property name="valign">center</property>
+                                                        <property name="pixel-size">136</property>
+                                                        <property name="icon-name">audio-x-generic-symbolic</property>
                                                     </object>
                                                 </child>
                                             </object>
@@ -57,43 +80,106 @@
                                             <object class="GtkBox">
                                                 <property name="orientation">vertical</property>
                                                 <property name="halign">fill</property>
-                                                <property name="valign">end</property>
-                                                <property name="spacing">2</property>
+                                                <property name="valign">center</property>
+                                                <property name="hexpand">true</property>
+                                                <property name="spacing">10</property>
                                                 <child>
-                                                    <object class="GtkLabel" id="title_label">
-                                                        <property name="label">Title</property>
-                                                        <property name="halign">start</property>
-                                                        <property name="valign">end</property>
-                                                        <property name="max-width-chars">27</property>
-                                                        <property name="ellipsize">end</property>
-                                                        <style>
-                                                            <class name="title-1" />
-                                                        </style>
+                                                    <object class="GtkBox">
+                                                        <property name="orientation">vertical</property>
+                                                        <property name="spacing">6</property>
+                                                        <child>
+                                                            <object class="GtkLabel" id="title_label">
+                                                                <property name="label">Title</property>
+                                                                <property name="halign">start</property>
+                                                                <property name="xalign">0</property>
+                                                                <property name="max-width-chars">32</property>
+                                                                <property name="ellipsize">end</property>
+                                                                <style>
+                                                                    <class name="hero-title-label" />
+                                                                </style>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="GtkBox">
+                                                                <property name="orientation">horizontal</property>
+                                                                <property name="spacing">8</property>
+                                                                <property name="halign">start</property>
+                                                                <child>
+                                                                    <object class="GtkLabel" id="update_label">
+                                                                        <property name="visible">false</property>
+                                                                        <property name="halign">start</property>
+                                                                        <style>
+                                                                            <class name="hero-meta-label" />
+                                                                        </style>
+                                                                    </object>
+                                                                </child>
+                                                                <child>
+                                                                    <object class="GtkLabel" id="meta_dot_label">
+                                                                        <property name="visible">false</property>
+                                                                        <property name="label">·</property>
+                                                                        <style>
+                                                                            <class name="hero-meta-label" />
+                                                                        </style>
+                                                                    </object>
+                                                                </child>
+                                                                <child>
+                                                                    <object class="GtkLabel" id="num_label">
+                                                                        <property name="label" translatable="yes">0 songs</property>
+                                                                        <property name="halign">start</property>
+                                                                        <style>
+                                                                            <class name="hero-meta-label" />
+                                                                        </style>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
                                                     </object>
                                                 </child>
                                                 <child>
                                                     <object class="GtkBox">
-                                                        <property name="halign">fill</property>
-                                                        <property name="valign">end</property>
-                                                        <property name="spacing">7</property>
+                                                        <property name="halign">start</property>
+                                                        <property name="valign">center</property>
+                                                        <property name="spacing">10</property>
+                                                        <property name="margin-top">4</property>
                                                         <property name="orientation">horizontal</property>
                                                         <child>
-                                                            <object class="GtkLabel" id="num_label">
-                                                                <property name="label">0 songs</property>
-                                                                <property name="halign">start</property>
-                                                                <property name="valign">end</property>
-                                                            </object>
-                                                        </child>
-                                                        <child>
                                                             <object class="GtkButton" id="play_button">
-                                                                <property name="halign">end</property>
+                                                                <property name="halign">start</property>
                                                                 <property name="valign">center</property>
-                                                                <property name="hexpand">true</property>
-                                                                <property name="icon-name">media-playback-start-symbolic</property>
                                                                 <signal name="clicked" handler="play_button_clicked_cb" swapped="true" />
                                                                 <property name="tooltip-text" translatable="yes">Play songs list</property>
                                                                 <style>
-                                                                    <class name="circular" />
+                                                                    <class name="hero-play-btn" />
+                                                                </style>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="orientation">horizontal</property>
+                                                                        <property name="spacing">6</property>
+                                                                        <property name="halign">center</property>
+                                                                        <child>
+                                                                            <object class="GtkImage">
+                                                                                <property name="icon-name">media-playback-start-symbolic</property>
+                                                                                <property name="pixel-size">15</property>
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Play All</property>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="GtkButton" id="locate_button">
+                                                                <property name="halign">start</property>
+                                                                <property name="valign">center</property>
+                                                                <property name="icon-name">find-location-symbolic</property>
+                                                                <signal name="clicked" handler="locate_button_clicked_cb" swapped="true" />
+                                                                <property name="tooltip-text" translatable="yes">Locate currently playing song</property>
+                                                                <style>
+                                                                    <class name="hero-secondary-btn" />
                                                                 </style>
                                                             </object>
                                                         </child>
@@ -106,8 +192,7 @@
                             </object>
                         </child>
                         <child>
-                            <object class="SongListView" id="songs_list">
-                            </object>
+                            <object class="SongListView" id="songs_list" />
                         </child>
                     </object>
                 </child>
