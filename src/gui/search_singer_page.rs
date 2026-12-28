@@ -4,15 +4,18 @@
 // Distributed under terms of the GPL-3.0-or-later license.
 //
 use async_channel::Sender;
+use gettextrs::gettext;
 use glib::{ParamSpec, ParamSpecBoolean, ParamSpecInt, ParamSpecString, Value};
-pub(crate) use gtk::{glib, prelude::*, subclass::prelude::*, CompositeTemplate, *};
+pub(crate) use gtk::{CompositeTemplate, glib, prelude::*, subclass::prelude::*, *};
 use ncm_api::SingerInfo;
 use once_cell::sync::{Lazy, OnceCell};
 
 use crate::{
     application::Action,
+    gui::songlist_view::ensure_songlist_css,
     model::{ImageDownloadImpl, SearchResult, SearchType},
     path::CACHE,
+    utils::{gettext_f, setup_ellipsis_tooltip},
 };
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
@@ -20,12 +23,14 @@ use std::sync::Arc;
 glib::wrapper! {
     pub struct SearchSingerPage(ObjectSubclass<imp::SearchSingerPage>)
         @extends gtk::Widget, gtk::Box,
-        @implements gtk::Accessible, gtk::Buildable,gtk::ConstraintTarget, gtk::Orientable;
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
 }
 
 impl SearchSingerPage {
     pub fn new() -> Self {
-        glib::Object::new()
+        let page: Self = glib::Object::new();
+        setup_ellipsis_tooltip(&page.imp().title_label.get());
+        page
     }
 
     pub fn set_sender(&self, sender: Sender<Action>) {
@@ -33,69 +38,84 @@ impl SearchSingerPage {
     }
 
     pub fn init_page(&self, keyword: String) {
-        let offset = self.property::<i32>("offset");
         let imp = self.imp();
-        let singer_grid = imp.singer_grid.get();
-        for _ in 0..(offset / 5) {
-            singer_grid.remove_row(1);
+        let singer_flow = imp.singer_flow.get();
+        while let Some(child) = singer_flow.last_child() {
+            singer_flow.remove(&child);
         }
-        if offset < 5 {
-            while let Some(child) = singer_grid.last_child() {
-                singer_grid.remove(&child);
-            }
-        }
+        imp.singers.borrow_mut().clear();
+        imp.has_more.set(true);
+        imp.title_label.set_label(&keyword);
+        imp.num_label.set_label("");
+        imp.empty_label.set_visible(false);
         self.set_property("offset", 0i32);
         self.set_property("keyword", keyword);
+        self.set_property("loading", true);
     }
 
-    pub fn update_singer(&self, singer: Vec<SingerInfo>) {
+    pub fn update_singer(&self, singers: Vec<SingerInfo>) {
+        self.set_property("loading", false);
         self.set_property("update", true);
+        let imp = self.imp();
+        if singers.len() < 50 {
+            imp.has_more.set(false);
+        }
         let offset = self.property::<i32>("offset");
-        let singer_len = singer.len();
-        let sender = self.imp().sender.get().unwrap();
-        let singer_grid = self.imp().singer_grid.get();
-        let mut row = (offset / 5) + 1;
-        let mut col = 1;
-        for si in singer {
+        let singer_len = singers.len();
+        let sender = imp.sender.get().unwrap();
+        let singer_flow = imp.singer_flow.get();
+
+        for si in singers {
             let mut path = CACHE.clone();
             path.push(format!("{}-singer.jpg", si.id));
-            let avatar = adw::Avatar::new(140, Some(&si.name), true);
+            let avatar = adw::Avatar::new(124, Some(&si.name), true);
+            avatar.set_halign(Align::Center);
+            avatar.add_css_class("singer-card-avatar");
 
             if let Ok(pixbuf) = gdk_pixbuf::Pixbuf::from_file(&path) {
                 let paintable = gtk::gdk::Texture::for_pixbuf(&pixbuf);
                 avatar.set_custom_image(Some(&paintable));
-            } else {
-                // 加载图片
+            } else if !si.pic_url.is_empty() {
                 avatar.set_from_net(si.pic_url.to_owned(), path, (140, 140), sender);
             }
 
-            let boxs = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            boxs.append(&avatar);
-            let label = gtk::Label::new(Some(&si.name));
-            label.set_lines(2);
-            label.set_margin_start(20);
-            label.set_margin_end(20);
-            label.set_width_chars(1);
-            label.set_max_width_chars(1);
-            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            label.set_wrap(true);
-            boxs.append(&label);
-            singer_grid.attach(&boxs, col, row, 1, 1);
-            col += 1;
-            if col == 6 {
-                col = 1;
-                row += 1;
-            }
-            let gesture_click = GestureClick::new();
-            let sender = sender.clone();
-            gesture_click.connect_pressed(move |_, _, _, _| {
-                sender
-                    .send_blocking(Action::ToSingerSongsPage(si.clone()))
-                    .unwrap();
-            });
-            avatar.add_controller(gesture_click);
+            let card = gtk::Box::builder()
+                .orientation(Orientation::Vertical)
+                .spacing(10)
+                .halign(Align::Center)
+                .valign(Align::Start)
+                .margin_top(6)
+                .margin_bottom(6)
+                .margin_start(6)
+                .margin_end(6)
+                .build();
+            card.add_css_class("singer-card");
+            card.append(&avatar);
+
+            let label = gtk::Label::builder()
+                .label(&si.name)
+                .lines(2)
+                .max_width_chars(14)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .justify(Justification::Center)
+                .halign(Align::Center)
+                .wrap(true)
+                .tooltip_text(&si.name)
+                .build();
+            label.add_css_class("singer-card-name");
+            card.append(&label);
+
+            singer_flow.insert(&card, -1);
+            imp.singers.borrow_mut().push(si);
         }
-        self.set_property("offset", offset + singer_len as i32);
+
+        let total = offset + singer_len as i32;
+        self.set_property("offset", total);
+        imp.num_label.set_label(&gettext_f(
+            "{num} artists",
+            &[("num", &total.to_string())],
+        ));
+        imp.empty_label.set_visible(total == 0);
     }
 }
 
@@ -113,9 +133,20 @@ mod imp {
     #[template(resource = "/com/gitee/gmg137/NeteaseCloudMusicGtk4/gtk/search-singer-page.ui")]
     pub struct SearchSingerPage {
         #[template_child]
-        pub singer_grid: TemplateChild<Grid>,
+        pub title_label: TemplateChild<Label>,
+        #[template_child]
+        pub num_label: TemplateChild<Label>,
+        #[template_child]
+        pub singer_flow: TemplateChild<FlowBox>,
+        #[template_child]
+        pub loading_spinner: TemplateChild<Spinner>,
+        #[template_child]
+        pub empty_label: TemplateChild<Label>,
 
+        pub singers: RefCell<Vec<SingerInfo>>,
+        pub has_more: Cell<bool>,
         update: Cell<bool>,
+        loading: Cell<bool>,
         offset: Cell<i32>,
         keyword: RefCell<String>,
 
@@ -139,10 +170,16 @@ mod imp {
     }
 
     impl ObjectImpl for SearchSingerPage {
+        fn constructed(&self) {
+            self.parent_constructed();
+            ensure_songlist_css();
+        }
+
         fn properties() -> &'static [ParamSpec] {
             static PROPERTIES: Lazy<Vec<ParamSpec>> = Lazy::new(|| {
                 vec![
                     ParamSpecBoolean::builder("update").build(),
+                    ParamSpecBoolean::builder("loading").build(),
                     ParamSpecInt::builder("offset").build(),
                     ParamSpecString::builder("keyword").build(),
                 ]
@@ -155,6 +192,11 @@ mod imp {
                 "update" => {
                     let update = value.get().expect("The value needs to be of type `bool`.");
                     self.update.replace(update);
+                }
+                "loading" => {
+                    let loading = value.get().expect("The value needs to be of type `bool`.");
+                    self.loading.replace(loading);
+                    self.loading_spinner.set_spinning(loading);
                 }
                 "offset" => {
                     let offset = value.get().expect("The value needs to be of type `i32`.");
@@ -171,6 +213,7 @@ mod imp {
         fn property(&self, _id: usize, pspec: &ParamSpec) -> Value {
             match pspec.name() {
                 "update" => self.update.get().to_value(),
+                "loading" => self.loading.get().to_value(),
                 "offset" => self.offset.get().to_value(),
                 "keyword" => self.keyword.borrow().to_value(),
                 _ => unimplemented!(),
@@ -184,9 +227,23 @@ mod imp {
 #[gtk::template_callbacks]
 impl SearchSingerPage {
     #[template_callback]
+    fn singer_activated_cb(&self, child: &FlowBoxChild) {
+        let idx = child.index();
+        if idx < 0 {
+            return;
+        }
+        let imp = self.imp();
+        if let Some(si) = imp.singers.borrow().get(idx as usize).cloned() {
+            if let Some(sender) = imp.sender.get() {
+                let _ = sender.send_blocking(Action::ToSingerSongsPage(si));
+            }
+        }
+    }
+
+    #[template_callback]
     fn scrolled_edge_cb(&self, position: PositionType) {
         let offset = self.property::<i32>("offset");
-        if self.property("update") && offset % 50 == 0 {
+        if self.property("update") && self.imp().has_more.get() && offset > 0 && offset % 50 == 0 {
             let sender = self.imp().sender.get().unwrap();
             if position == gtk::PositionType::Bottom {
                 self.set_property("update", false);
@@ -207,9 +264,7 @@ impl SearchSingerPage {
                     ))
                     .unwrap_or(());
                 sender
-                    .send_blocking(Action::AddToast(gettextrs::gettext(
-                        "Loading more content...",
-                    )))
+                    .send_blocking(Action::AddToast(gettext("Loading more content...")))
                     .unwrap();
             }
         }

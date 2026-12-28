@@ -3,18 +3,94 @@
     <requires lib="gtk" version="4.0" />
     <template class="SearchSongListPage" parent="GtkBox">
         <property name="orientation">vertical</property>
+        <property name="hexpand">true</property>
+        <property name="vexpand">true</property>
+        <property name="spacing">8</property>
         <child>
-            <object class="GtkScrolledWindow">
-                <signal name="edge-overshot" handler="scrolled_edge_cb" swapped="true" />
+            <object class="AdwClamp">
+                <property name="hexpand">true</property>
+                <property name="margin-top">18</property>
+                <property name="margin-start">20</property>
+                <property name="margin-end">20</property>
+                <property name="maximum-size">1120</property>
+                <property name="tightening-threshold">760</property>
                 <child>
-                    <object class="GtkGridView" id="songlist_grid">
-                        <signal name="activate" handler="grid_activate_cb" swapped="true" />
-                        <property name="hexpand">True</property>
-                        <property name="vexpand">True</property>
-                        <property name="single-click-activate">True</property>
+                    <object class="GtkBox">
+                        <property name="orientation">horizontal</property>
+                        <property name="spacing">12</property>
+                        <property name="valign">baseline</property>
+                        <child>
+                            <object class="GtkLabel" id="title_label">
+                                <property name="label">Playlists</property>
+                                <property name="halign">start</property>
+                                <property name="max-width-chars">40</property>
+                                <property name="ellipsize">end</property>
+                                <style>
+                                    <class name="hero-title-label" />
+                                </style>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkLabel" id="num_label">
+                                <property name="label"></property>
+                                <property name="halign">start</property>
+                                <property name="valign">end</property>
+                                <property name="margin-bottom">3</property>
+                                <style>
+                                    <class name="hero-meta-label" />
+                                </style>
+                            </object>
+                        </child>
                     </object>
                 </child>
-             </object>
+            </object>
+        </child>
+        <child>
+            <object class="GtkOverlay">
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <child>
+                    <object class="GtkScrolledWindow">
+                        <property name="hexpand">true</property>
+                        <property name="vexpand">true</property>
+                        <property name="hscrollbar-policy">never</property>
+                        <signal name="edge-overshot" handler="scrolled_edge_cb" swapped="true" />
+                        <style>
+                            <class name="songlist-scroll" />
+                        </style>
+                        <child>
+                            <object class="GtkGridView" id="songlist_grid">
+                                <signal name="activate" handler="grid_activate_cb" swapped="true" />
+                                <property name="hexpand">true</property>
+                                <property name="vexpand">true</property>
+                                <property name="single-click-activate">true</property>
+                                <property name="min-columns">2</property>
+                                <property name="max-columns">6</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+                <child type="overlay">
+                    <object class="GtkSpinner" id="loading_spinner">
+                        <property name="halign">center</property>
+                        <property name="valign">center</property>
+                        <property name="width-request">46</property>
+                        <property name="height-request">46</property>
+                        <property name="spinning">false</property>
+                    </object>
+                </child>
+                <child type="overlay">
+                    <object class="GtkLabel" id="empty_label">
+                        <property name="visible">false</property>
+                        <property name="halign">center</property>
+                        <property name="valign">center</property>
+                        <property name="label" translatable="yes">No content found</property>
+                        <style>
+                            <class name="lyrics-status-label" />
+                        </style>
+                    </object>
+                </child>
+            </object>
         </child>
         <style>
             <class name="songlist_grid_page" />

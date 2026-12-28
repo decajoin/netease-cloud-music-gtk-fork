@@ -336,9 +336,12 @@ impl NeteaseCloudMusicGtk4Window {
 
         let search_bar = imp.search_bar.get();
         search_bar.connect_search_mode_enabled_notify(clone!(
+            #[weak(rename_to = win)]
+            self,
             #[weak]
             search_entry,
             move |bar| {
+                win.sync_chrome_immersive();
                 if bar.is_search_mode() {
                     // 清空搜索框
                     search_entry.set_text("");
@@ -833,6 +836,7 @@ impl NeteaseCloudMusicGtk4Window {
     }
 
     /// 按当前页面类型切换顶栏/底栏沉浸穿透模式，彻底消除沉浸页上下的实心灰条。
+    /// 当全局搜索栏展开时暂时退出顶部穿透，防止搜索栏遮挡歌单标题或播放队列。
     fn sync_chrome_immersive(&self) {
         let imp = self.imp();
         let Some(page_stack) = imp.page_stack.get() else {
@@ -840,17 +844,25 @@ impl NeteaseCloudMusicGtk4Window {
         };
         let cur = page_stack.top_page().child();
         let tv = imp.toolbar_view.get();
+        let searching = imp.search_bar.is_search_mode();
         tv.remove_css_class("chrome-immersive");
         tv.remove_css_class("chrome-top-immersive");
+        tv.remove_css_class("chrome-bottom-immersive");
 
         if cur.is::<PlayListLyricsPage>() {
-            tv.set_extend_content_to_top_edge(true);
+            tv.set_extend_content_to_top_edge(!searching);
             tv.set_extend_content_to_bottom_edge(true);
-            tv.add_css_class("chrome-immersive");
+            if !searching {
+                tv.add_css_class("chrome-immersive");
+            } else {
+                tv.add_css_class("chrome-bottom-immersive");
+            }
         } else if cur.is::<SonglistPage>() {
-            tv.set_extend_content_to_top_edge(true);
+            tv.set_extend_content_to_top_edge(!searching);
             tv.set_extend_content_to_bottom_edge(false);
-            tv.add_css_class("chrome-top-immersive");
+            if !searching {
+                tv.add_css_class("chrome-top-immersive");
+            }
         } else {
             tv.set_extend_content_to_top_edge(false);
             tv.set_extend_content_to_bottom_edge(false);
@@ -931,7 +943,7 @@ impl NeteaseCloudMusicGtk4Window {
         let sender = imp.sender.get().unwrap().clone();
         let page = SearchSongListPage::new();
         page.set_sender(sender);
-        page.init_page("全部歌单", SearchType::TopPicks);
+        page.init_page(&gettext("all top picks"), SearchType::TopPicks);
         page
     }
 
@@ -940,7 +952,7 @@ impl NeteaseCloudMusicGtk4Window {
         let sender = imp.sender.get().unwrap().clone();
         let page = SearchSongListPage::new();
         page.set_sender(sender);
-        page.init_page("全部新碟", SearchType::AllAlbums);
+        page.init_page(&gettext("all new albums"), SearchType::AllAlbums);
         page
     }
 
@@ -1349,7 +1361,10 @@ impl NeteaseCloudMusicGtk4Window {
     fn search_entry_cb(&self, entry: SearchEntry) {
         let imp = self.imp();
         let sender = imp.sender.get().unwrap();
-        let text = entry.text().to_string();
+        let text = entry.text().trim().to_string();
+        if text.is_empty() {
+            return;
+        }
         imp.label_title.set_label(&text);
         imp.switcher_title.set_visible(false);
         imp.label_title.set_visible(true);

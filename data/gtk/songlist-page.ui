@@ -87,12 +87,14 @@
                         <child>
                             <object class="AdwClamp">
                                 <property name="hexpand">true</property>
-                                <property name="margin-top">58</property>
                                 <property name="margin-bottom">4</property>
                                 <property name="margin-start">20</property>
                                 <property name="margin-end">20</property>
                                 <property name="maximum-size">1120</property>
                                 <property name="tightening-threshold">760</property>
+                                <style>
+                                    <class name="songlist-hero-clamp" />
+                                </style>
                                 <child>
                                     <object class="GtkBox">
                                         <property name="halign">fill</property>

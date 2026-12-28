@@ -66,7 +66,9 @@ impl SearchSongPage {
             SearchType::DailyRec
             | SearchType::Heartbeat
             | SearchType::CloudDisk
-            | SearchType::SingerSongs => {
+            | SearchType::SingerSongs
+            | SearchType::Song
+            | SearchType::Lyrics => {
                 title_clamp.set_visible(true);
                 imp.title_label.set_label(keyword);
             }
@@ -90,6 +92,8 @@ impl SearchSongPage {
                 | SearchType::Heartbeat
                 | SearchType::CloudDisk
                 | SearchType::SingerSongs
+                | SearchType::Song
+                | SearchType::Lyrics
         );
         imp.songs_list.set_property("play-from-list", play_from_list);
 
@@ -97,32 +101,28 @@ impl SearchSongPage {
         self.set_property("keyword", keyword);
         self.set_property("search-type", search_type);
 
+        imp.num_label.set_label("");
+        imp.empty_label.set_visible(false);
         imp.search_entry.set_text("");
         imp.songs_list.set_filter_text("");
         imp.songs_list.get().clear_list();
 
-        // 每日推荐/收藏单曲/云盘音乐/歌手作品页需要显示加载动画
+        // 每日推荐/收藏单曲/云盘音乐/歌手作品/单曲歌词搜索页均显示加载动画
         let show_loading = matches!(
             search_type,
             SearchType::DailyRec
                 | SearchType::Heartbeat
                 | SearchType::CloudDisk
                 | SearchType::SingerSongs
+                | SearchType::Song
+                | SearchType::Lyrics
         );
         self.set_property("loading", show_loading);
     }
 
     pub fn update_songs(&self, sis: &[SongInfo], likes: &[bool]) {
         // 首屏填充完成后隐藏加载动画
-        if matches!(
-            self.property::<SearchType>("search-type"),
-            SearchType::DailyRec
-                | SearchType::Heartbeat
-                | SearchType::CloudDisk
-                | SearchType::SingerSongs
-        ) {
-            self.set_property("loading", false);
-        }
+        self.set_property("loading", false);
         if sis.len() < 50 {
             self.imp().has_more.set(false);
         }
@@ -135,6 +135,7 @@ impl SearchSongPage {
         imp.num_label
             .get()
             .set_label(&gettext_f("{num} songs", &[("num", &offset.to_string())]));
+        imp.empty_label.set_visible(offset == 0);
 
         let sender = imp.sender.get().unwrap();
         let songs_list = imp.songs_list.get();
@@ -219,6 +220,8 @@ mod imp {
         pub songs_list: TemplateChild<SongListView>,
         #[template_child(id = "loading_spinner")]
         pub loading_spinner: TemplateChild<Spinner>,
+        #[template_child(id = "empty_label")]
+        pub empty_label: TemplateChild<Label>,
         update: Cell<bool>,
         loading: Cell<bool>,
         pub subscribed: Cell<bool>,

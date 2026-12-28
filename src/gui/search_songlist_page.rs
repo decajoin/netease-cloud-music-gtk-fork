@@ -4,15 +4,17 @@
 // Distributed under terms of the GPL-3.0-or-later license.
 //
 use async_channel::Sender;
+use gettextrs::gettext;
 use glib::{ParamSpec, ParamSpecBoolean, ParamSpecEnum, ParamSpecInt, ParamSpecString, Value};
-pub(crate) use gtk::{glib, prelude::*, subclass::prelude::*, CompositeTemplate, *};
+pub(crate) use gtk::{CompositeTemplate, glib, prelude::*, subclass::prelude::*, *};
 use ncm_api::SongList;
 use once_cell::sync::{Lazy, OnceCell};
 
 use crate::{
     application::Action,
-    gui::SongListGridItem,
+    gui::{SongListGridItem, songlist_view::ensure_songlist_css},
     model::{SearchResult, SearchType},
+    utils::{gettext_f, setup_ellipsis_tooltip},
 };
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
@@ -20,12 +22,14 @@ use std::sync::Arc;
 glib::wrapper! {
     pub struct SearchSongListPage(ObjectSubclass<imp::SearchSongListPage>)
         @extends gtk::Widget, gtk::Box,
-        @implements gtk::Accessible, gtk::Buildable,gtk::ConstraintTarget, gtk::Orientable;
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
 }
 
 impl SearchSongListPage {
     pub fn new() -> Self {
-        glib::Object::new()
+        let page: Self = glib::Object::new();
+        setup_ellipsis_tooltip(&page.imp().title_label.get());
+        page
     }
 
     pub fn set_sender(&self, sender: Sender<Action>) {
@@ -36,27 +40,50 @@ impl SearchSongListPage {
         let imp = self.imp();
         let songlist_grid = imp.songlist_grid.get();
         SongListGridItem::view_clear(songlist_grid);
+        imp.has_more.set(true);
+        imp.title_label.set_label(keyword);
+        imp.num_label.set_label("");
+        imp.empty_label.set_visible(false);
 
         self.set_property("offset", 0i32);
         self.set_property("keyword", keyword);
         self.set_property("search-type", search_type);
+        self.set_property("loading", true);
     }
 
     pub fn update_songlist(&self, song_list: &[SongList]) {
-        let sender = self.imp().sender.get().unwrap();
-        let grid = self.imp().songlist_grid.get();
+        let imp = self.imp();
+        self.set_property("loading", false);
         self.set_property("update", true);
+        if song_list.len() < 50 {
+            imp.has_more.set(false);
+        }
+        let sender = imp.sender.get().unwrap();
+        let grid = imp.songlist_grid.get();
         let offset = self.property::<i32>("offset");
         let song_list_len = song_list.len();
+        let search_type = self.property::<SearchType>("search-type");
 
         let show_author = matches!(
-            self.property::<SearchType>("search-type"),
+            search_type,
             SearchType::Album | SearchType::AllAlbums | SearchType::LikeAlbums | SearchType::Radio
         );
 
-        SongListGridItem::view_update_songlist(grid, song_list, 140, show_author, sender);
+        if !song_list.is_empty() {
+            SongListGridItem::view_update_songlist(grid, song_list, 148, show_author, sender);
+        }
 
-        self.set_property("offset", offset + song_list_len as i32);
+        let total = offset + song_list_len as i32;
+        self.set_property("offset", total);
+        let count_text = match search_type {
+            SearchType::Album | SearchType::AllAlbums | SearchType::LikeAlbums => {
+                gettext_f("{num} albums", &[("num", &total.to_string())])
+            }
+            SearchType::Radio => gettext_f("{num} radios", &[("num", &total.to_string())]),
+            _ => gettext_f("{num} playlists", &[("num", &total.to_string())]),
+        };
+        imp.num_label.set_label(&count_text);
+        imp.empty_label.set_visible(total == 0);
     }
 }
 
@@ -73,10 +100,20 @@ mod imp {
     #[derive(Debug, Default, CompositeTemplate)]
     #[template(resource = "/com/gitee/gmg137/NeteaseCloudMusicGtk4/gtk/search-songlist-page.ui")]
     pub struct SearchSongListPage {
+        #[template_child]
+        pub title_label: TemplateChild<Label>,
+        #[template_child]
+        pub num_label: TemplateChild<Label>,
         #[template_child(id = "songlist_grid")]
         pub songlist_grid: TemplateChild<gtk::GridView>,
+        #[template_child]
+        pub loading_spinner: TemplateChild<Spinner>,
+        #[template_child]
+        pub empty_label: TemplateChild<Label>,
 
+        pub has_more: Cell<bool>,
         update: Cell<bool>,
+        loading: Cell<bool>,
         offset: Cell<i32>,
         keyword: RefCell<String>,
         search_type: Cell<SearchType>,
@@ -103,7 +140,7 @@ mod imp {
     impl ObjectImpl for SearchSongListPage {
         fn constructed(&self) {
             self.parent_constructed();
-
+            ensure_songlist_css();
             let obj = self.obj();
             obj.set_widget_name("songlist_page");
         }
@@ -112,6 +149,7 @@ mod imp {
             static PROPERTIES: Lazy<Vec<ParamSpec>> = Lazy::new(|| {
                 vec![
                     ParamSpecBoolean::builder("update").build(),
+                    ParamSpecBoolean::builder("loading").build(),
                     ParamSpecInt::builder("offset").build(),
                     ParamSpecString::builder("keyword")
                         .default_value(None)
@@ -129,6 +167,11 @@ mod imp {
                 "update" => {
                     let update = value.get().expect("The value needs to be of type `bool`.");
                     self.update.replace(update);
+                }
+                "loading" => {
+                    let loading = value.get().expect("The value needs to be of type `bool`.");
+                    self.loading.replace(loading);
+                    self.loading_spinner.set_spinning(loading);
                 }
                 "offset" => {
                     let offset = value.get().expect("The value needs to be of type `i32`.");
@@ -151,6 +194,7 @@ mod imp {
         fn property(&self, _id: usize, pspec: &ParamSpec) -> Value {
             match pspec.name() {
                 "update" => self.update.get().to_value(),
+                "loading" => self.loading.get().to_value(),
                 "offset" => self.offset.get().to_value(),
                 "keyword" => self.keyword.borrow().to_value(),
                 "search-type" => self.search_type.get().to_value(),
@@ -167,7 +211,7 @@ impl SearchSongListPage {
     #[template_callback]
     fn scrolled_edge_cb(&self, position: PositionType) {
         let offset = self.property::<i32>("offset");
-        if self.property("update") && offset % 50 == 0 {
+        if self.property("update") && self.imp().has_more.get() && offset > 0 && offset % 50 == 0 {
             let sender = self.imp().sender.get().unwrap();
             if position == gtk::PositionType::Bottom {
                 self.set_property("update", false);
@@ -188,19 +232,21 @@ impl SearchSongListPage {
                     ))
                     .unwrap_or(());
                 sender
-                    .send_blocking(Action::AddToast(gettextrs::gettext(
-                        "Loading more content...",
-                    )))
+                    .send_blocking(Action::AddToast(gettext("Loading more content...")))
                     .unwrap();
             }
         }
     }
+
     #[template_callback]
     fn grid_activate_cb(&self, pos: u32) {
         let search_type = self.property::<SearchType>("search-type");
         let sender = self.imp().sender.get().unwrap();
 
-        let item = SongListGridItem::view_item_at_pos(self.imp().songlist_grid.get(), pos).unwrap();
+        let Some(item) = SongListGridItem::view_item_at_pos(self.imp().songlist_grid.get(), pos)
+        else {
+            return;
+        };
         match search_type {
             SearchType::Album | SearchType::AllAlbums | SearchType::LikeAlbums => {
                 sender

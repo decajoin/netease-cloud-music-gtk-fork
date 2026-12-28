@@ -870,5 +870,34 @@ msgstr "搜索歌曲、歌手或专辑..."
 msgid "Volume {pct}%"
 msgstr "音量 {pct}%"
 
+#: data/gtk/search-singer-page.ui
+msgid "No matching artists found"
+msgstr "未找到匹配的歌手"
+
+#: src/gui/search_singer_page.rs
+msgid "{num} artists"
+msgstr "{num} 位歌手"
+
+#: data/gtk/search-songlist-page.ui
+msgid "No content found"
+msgstr "暂无相关内容"
+
+#: src/gui/search_songlist_page.rs
+msgid "{num} albums"
+msgstr "{num} 张专辑"
+
+#: src/gui/search_songlist_page.rs
+msgid "{num} radios"
+msgstr "{num} 个电台"
+
+#: src/gui/search_songlist_page.rs
+msgid "{num} playlists"
+msgstr "{num} 个歌单"
+
+#: data/gtk/search-song-page.ui
+msgid "No songs found"
+msgstr "未找到相关歌曲"
+
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

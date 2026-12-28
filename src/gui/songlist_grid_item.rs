@@ -223,6 +223,7 @@ impl SongListGridItem {
 
     pub fn view_clear(grid: GridView) {
         grid.set_model(None::<&NoSelection>);
+        grid.set_factory(None::<&ListItemFactory>);
     }
 
     pub fn view_update_songlist(
@@ -232,7 +233,9 @@ impl SongListGridItem {
         show_author: bool,
         sender: &Sender<Action>,
     ) {
-        Self::setup_factory(&grid, pic_size, show_author);
+        if grid.factory().is_none() {
+            Self::setup_factory(&grid, pic_size, show_author);
+        }
 
         let objs: Vec<SongListGridItem> = song_list
             .iter()

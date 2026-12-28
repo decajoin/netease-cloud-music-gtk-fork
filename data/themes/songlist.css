@@ -348,26 +348,40 @@ entry.hero-search-entry:focus-within {
 
 .record-segment-box {
     background-color: alpha(@theme_fg_color, 0.07);
+    border: 1px solid alpha(@theme_fg_color, 0.07);
     border-radius: 999px;
     padding: 3px;
 }
 
-togglebutton.record-segment-btn {
+button.toggle.record-segment-btn {
     border-radius: 999px;
-    padding: 5px 16px;
-    min-height: 28px;
+    padding: 4px 15px;
+    min-height: 26px;
+    min-width: 0px;
     font-size: 13px;
     font-weight: 500;
     border: none;
     background-color: transparent;
+    background-image: none;
     box-shadow: none;
-    transition: background-color 140ms ease, color 140ms ease;
+    opacity: 0.72;
+    transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
 }
 
-togglebutton.record-segment-btn:checked {
+button.toggle.record-segment-btn:hover {
+    background-color: alpha(@theme_fg_color, 0.06);
+    opacity: 0.95;
+}
+
+button.toggle.record-segment-btn:checked {
     background-color: alpha(#e5484d, 0.18);
     color: #e5484d;
     font-weight: 600;
+    opacity: 1.0;
+}
+
+button.toggle.record-segment-btn:checked:hover {
+    background-color: alpha(#e5484d, 0.24);
 }
 
 /* My Page 4x2 Bento Entry Cards */
@@ -613,6 +627,22 @@ button.lyric-line-btn.lyric-active .lyric-trans-text {
 }
 
 /* Modern Unified Top HeaderBar & Bottom Player Dock */
+.songlist-hero-clamp {
+    margin-top: 16px;
+}
+
+toolbarview.chrome-top-immersive .songlist-hero-clamp {
+    margin-top: 58px;
+}
+
+.lyrics-split-box {
+    margin-top: 0px;
+}
+
+toolbarview.chrome-immersive .lyrics-split-box {
+    margin-top: 46px;
+}
+
 toolbarview.chrome-immersive headerbar.app-header-bar,
 toolbarview.chrome-top-immersive headerbar.app-header-bar {
     background-color: transparent;
@@ -626,7 +656,8 @@ toolbarview.chrome-top-immersive headerbar.app-header-bar {
     transition: background-color 220ms ease, border-color 220ms ease;
 }
 
-toolbarview.chrome-immersive .player-dock {
+toolbarview.chrome-immersive .player-dock,
+toolbarview.chrome-bottom-immersive .player-dock {
     background-color: alpha(@window_bg_color, 0.22);
     border-top: 1px solid alpha(@theme_fg_color, 0.07);
 }
@@ -754,3 +785,31 @@ button.user-logout-btn {
 button.user-logout-btn:hover {
     background-color: alpha(#e5484d, 0.22);
 }
+
+/* Search Singer Grid Cards */
+.singer-flow-grid flowboxchild {
+    border-radius: 14px;
+    padding: 10px 8px;
+    margin: 4px;
+    transition: background-color 150ms ease;
+}
+
+.singer-flow-grid flowboxchild:hover {
+    background-color: alpha(@theme_fg_color, 0.06);
+}
+
+.singer-card-avatar {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+}
+
+.singer-flow-grid flowboxchild:hover .singer-card-avatar {
+    transform: scale(1.04);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+}
+
+.singer-card-name {
+    font-size: 13.5px;
+    font-weight: 600;
+}
+

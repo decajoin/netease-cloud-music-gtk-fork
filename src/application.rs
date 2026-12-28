@@ -651,12 +651,14 @@ impl NeteaseCloudMusicGtk4Application {
                 let page = page.downgrade();
 
                 MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
-                    if let Some(SearchResult::SongLists(sls)) = window
+                    let res = window
                         .action_search(ncmapi, String::new(), SearchType::TopPicks, 0, 50)
-                        .await
-                    {
-                        if let Some(page) = page.upgrade() {
+                        .await;
+                    if let Some(page) = page.upgrade() {
+                        if let Some(SearchResult::SongLists(sls)) = res {
                             page.update_songlist(&sls);
+                        } else {
+                            page.set_property("loading", false);
                         }
                     }
                 });
@@ -704,12 +706,14 @@ impl NeteaseCloudMusicGtk4Application {
                 let page = page.downgrade();
 
                 MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
-                    if let Some(SearchResult::SongLists(sls)) = window
+                    let res = window
                         .action_search(ncmapi, String::new(), SearchType::AllAlbums, 0, 50)
-                        .await
-                    {
-                        if let Some(page) = page.upgrade() {
+                        .await;
+                    if let Some(page) = page.upgrade() {
+                        if let Some(SearchResult::SongLists(sls)) = res {
                             page.update_songlist(&sls);
+                        } else {
+                            page.set_property("loading", false);
                         }
                     }
                 });
@@ -1675,6 +1679,8 @@ impl NeteaseCloudMusicGtk4Application {
                     if let Some(page) = page.upgrade() {
                         if let Some(SearchResult::SongLists(sls)) = res {
                             page.update_songlist(&sls);
+                        } else {
+                            page.set_property("loading", false);
                         }
                     }
                 });
@@ -1692,6 +1698,8 @@ impl NeteaseCloudMusicGtk4Application {
                     if let Some(page) = page.upgrade() {
                         if let Some(SearchResult::SongLists(sls)) = res {
                             page.update_songlist(&sls);
+                        } else {
+                            page.set_property("loading", false);
                         }
                     }
                 });
@@ -1711,6 +1719,8 @@ impl NeteaseCloudMusicGtk4Application {
                             let rest: Vec<_> =
                                 sls.into_iter().filter(|sl| sl.special_type != 5).collect();
                             page.update_songlist(&rest);
+                        } else {
+                            page.set_property("loading", false);
                         }
                     }
                 });
