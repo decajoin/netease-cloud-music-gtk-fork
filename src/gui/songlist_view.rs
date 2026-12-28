@@ -94,6 +94,12 @@ mod song_item {
             self.imp().index.get()
         }
 
+        pub fn set_index(&self, index: u32) {
+            if self.imp().index.replace(index) != index {
+                self.notify("index");
+            }
+        }
+
         pub fn liked(&self) -> bool {
             self.imp().liked.get()
         }
@@ -149,6 +155,9 @@ mod song_item {
                     vec![
                         ParamSpecBoolean::builder("liked").explicit_notify().build(),
                         ParamSpecBoolean::builder("playing").explicit_notify().build(),
+                        glib::ParamSpecUInt::builder("index")
+                            .explicit_notify()
+                            .build(),
                     ]
                 });
                 PROPERTIES.as_ref()
@@ -158,6 +167,7 @@ mod song_item {
                 match pspec.name() {
                     "liked" => self.liked.get().to_value(),
                     "playing" => self.playing.get().to_value(),
+                    "index" => self.index.get().to_value(),
                     n => unimplemented!("{}", n),
                 }
             }
@@ -166,6 +176,7 @@ mod song_item {
                 match pspec.name() {
                     "liked" => self.obj().set_liked(value.get().unwrap()),
                     "playing" => self.obj().set_playing(value.get().unwrap()),
+                    "index" => self.obj().set_index(value.get().unwrap()),
                     n => unimplemented!("{}", n),
                 }
             }
@@ -262,6 +273,13 @@ impl SongListView {
                         view.on_row_activated(row);
                     }
                 ));
+                row.connect_remove_clicked(clone!(
+                    #[weak]
+                    view,
+                    move |row| {
+                        view.emit_by_name::<()>("remove-requested", &[&row]);
+                    }
+                ));
                 list_item.set_child(Some(&row));
             }
         ));
@@ -318,15 +336,20 @@ impl SongListView {
         row.set_index(item.index() as usize);
         row.set_play_record(item.play_count(), item.score());
         row.set_property("like", item.liked());
+        row.set_playback_active(imp.playback_active.get());
         row.switch_image(item.playing());
         row.set_compact(imp.compact.get());
         row.set_like_button_visible(!imp.no_act_like.get());
         row.set_add_playlist_button_visible(!imp.no_act_like.get());
         row.set_album_button_visible(!imp.no_act_album.get());
         row.set_remove_button_visible(!imp.no_act_remove.get());
+        row.set_custom_remove(
+            imp.custom_remove.get(),
+            imp.remove_tooltip.borrow().as_deref(),
+        );
         row.set_not_ignore_grey(imp.not_ignore_grey.get());
 
-        // 绑定 SongItem 的 liked / playing 变更通知到复用行
+        // 绑定 SongItem 的 liked / playing / index 变更通知到复用行
         let row_weak = row.downgrade();
         let h_like = item.connect_notify_local(Some("liked"), move |it, _| {
             if let Some(r) = row_weak.upgrade() {
@@ -339,7 +362,16 @@ impl SongListView {
                 r.switch_image(it.playing());
             }
         });
-        row.store_item_handlers(item.upcast_ref::<glib::Object>().downgrade(), vec![h_like, h_play]);
+        let row_weak = row.downgrade();
+        let h_idx = item.connect_notify_local(Some("index"), move |it, _| {
+            if let Some(r) = row_weak.upgrade() {
+                r.set_index(it.index() as usize);
+            }
+        });
+        row.store_item_handlers(
+            item.upcast_ref::<glib::Object>().downgrade(),
+            vec![h_like, h_play, h_idx],
+        );
 
         {
             let mut bound = imp.bound_rows.borrow_mut();
@@ -361,12 +393,100 @@ impl SongListView {
         }
     }
 
+    pub fn set_playback_active(&self, active: bool) {
+        let imp = self.imp();
+        imp.playback_active.set(active);
+        let mut bound = imp.bound_rows.borrow_mut();
+        bound.retain(|w| {
+            if let Some(row) = w.upgrade() {
+                row.set_playback_active(active);
+                true
+            } else {
+                false
+            }
+        });
+    }
+
+    fn bind_window_playing_state(&self) {
+        let imp = self.imp();
+        if let Some((old_win_weak, old_id)) = imp.window_playing_handler.borrow_mut().take() {
+            if let Some(old_win) = old_win_weak.upgrade() {
+                old_win.disconnect(old_id);
+            }
+        }
+        let Some(window) = self
+            .root()
+            .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+        else {
+            return;
+        };
+        self.set_playback_active(window.is_playing());
+        let view_weak = self.downgrade();
+        let id = window.connect_local("playing-state-changed", false, move |args| {
+            let active = args[1].get::<bool>().unwrap_or(false);
+            if let Some(view) = view_weak.upgrade() {
+                view.set_playback_active(active);
+            }
+            None
+        });
+        imp.window_playing_handler
+            .replace(Some((window.downgrade(), id)));
+    }
+
+    pub fn set_custom_remove(&self, enabled: bool, tooltip: Option<&str>) {
+        let imp = self.imp();
+        imp.custom_remove.set(enabled);
+        imp.remove_tooltip.replace(tooltip.map(|s| s.to_string()));
+        self.sync_bound_row_options();
+    }
+
+    pub fn connect_remove_requested<F: Fn(&SonglistRow) + 'static>(
+        &self,
+        f: F,
+    ) -> SignalHandlerId {
+        self.connect_local("remove-requested", false, move |args| {
+            if let Ok(row) = args[1].get::<SonglistRow>() {
+                f(&row);
+            }
+            None
+        })
+    }
+
+    pub fn remove_song_by_id(&self, song_id: u64) -> Option<usize> {
+        let imp = self.imp();
+        let store = imp.store.get()?;
+        let n = store.n_items();
+        let mut removed = false;
+        for i in 0..n {
+            if let Some(item) = store.item(i).and_downcast::<SongItem>() {
+                if item.song_id() == song_id {
+                    store.remove(i);
+                    removed = true;
+                    break;
+                }
+            }
+        }
+        if !removed {
+            return None;
+        }
+        let new_n = store.n_items();
+        imp.next_index.set(new_n as usize + 1);
+        for i in 0..new_n {
+            if let Some(item) = store.item(i).and_downcast::<SongItem>() {
+                item.set_index(i + 1);
+            }
+        }
+        Some(new_n as usize)
+    }
+
     fn sync_bound_row_options(&self) {
         let imp = self.imp();
         let compact = imp.compact.get();
         let no_like = imp.no_act_like.get();
         let no_album = imp.no_act_album.get();
         let no_remove = imp.no_act_remove.get();
+        let custom_remove = imp.custom_remove.get();
+        let remove_tip = imp.remove_tooltip.borrow().clone();
         let not_ignore = imp.not_ignore_grey.get();
         let mut bound = imp.bound_rows.borrow_mut();
         bound.retain(|w| {
@@ -376,6 +496,7 @@ impl SongListView {
                 row.set_add_playlist_button_visible(!no_like);
                 row.set_album_button_visible(!no_album);
                 row.set_remove_button_visible(!no_remove);
+                row.set_custom_remove(custom_remove, remove_tip.as_deref());
                 row.set_not_ignore_grey(not_ignore);
                 true
             } else {
@@ -680,6 +801,13 @@ mod imp {
         pub filter_tokens: Rc<RefCell<Vec<String>>>,
         pub next_index: Cell<usize>,
         pub current_playing_id: Cell<u64>,
+        pub playback_active: Cell<bool>,
+        pub window_playing_handler: RefCell<
+            Option<(
+                glib::WeakRef<crate::window::NeteaseCloudMusicGtk4Window>,
+                SignalHandlerId,
+            )>,
+        >,
         pub not_ignore_grey: Cell<bool>,
         pub bound_rows: RefCell<Vec<glib::WeakRef<SonglistRow>>>,
         pub pending_thumbs: RefCell<HashMap<PathBuf, Vec<SendWeakRef<SonglistRow>>>>,
@@ -688,6 +816,8 @@ mod imp {
         pub no_act_like: Cell<bool>,
         pub no_act_album: Cell<bool>,
         pub no_act_remove: Cell<bool>,
+        pub custom_remove: Cell<bool>,
+        pub remove_tooltip: RefCell<Option<String>>,
         play_from_list: Cell<bool>,
         pub compact: Cell<bool>,
     }
@@ -721,12 +851,18 @@ mod imp {
             obj.setup_settings();
             self.next_index.set(1);
             obj.setup_model();
+            obj.connect_root_notify(|view| {
+                view.bind_window_playing_state();
+            });
         }
 
         fn signals() -> &'static [Signal] {
             static SIGNALS: Lazy<Vec<Signal>> = Lazy::new(|| {
                 vec![
                     Signal::builder("row-activated")
+                        .param_types([SonglistRow::static_type()])
+                        .build(),
+                    Signal::builder("remove-requested")
                         .param_types([SonglistRow::static_type()])
                         .build(),
                 ]

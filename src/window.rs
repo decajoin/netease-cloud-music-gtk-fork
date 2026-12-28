@@ -93,6 +93,7 @@ mod imp {
         toast: RefCell<Option<Toast>>,
         user_info: RefCell<UserInfo>,
         pub current_song_id: Cell<u64>,
+        pub is_playing: Cell<bool>,
     }
 
     impl NeteaseCloudMusicGtk4Window {
@@ -209,6 +210,9 @@ mod imp {
                     Signal::builder("current-song-changed")
                         .param_types([u64::static_type()])
                         .build(),
+                    Signal::builder("playing-state-changed")
+                        .param_types([bool::static_type()])
+                        .build(),
                     Signal::builder("song-like-changed")
                         .param_types([u64::static_type(), bool::static_type()])
                         .build(),
@@ -269,10 +273,16 @@ impl NeteaseCloudMusicGtk4Window {
         self.imp().player_controls.get().seek_to(position_usec);
     }
 
+    pub fn is_playing(&self) -> bool {
+        self.imp().is_playing.get()
+    }
+
     pub fn set_playing_state(&self, is_playing: bool) {
+        self.imp().is_playing.set(is_playing);
         if let Some(page) = self.imp().playlist_lyrics_page.get() {
             page.set_playing(is_playing);
         }
+        self.emit_by_name::<()>("playing-state-changed", &[&is_playing]);
     }
 
     fn setup_action(&self) {

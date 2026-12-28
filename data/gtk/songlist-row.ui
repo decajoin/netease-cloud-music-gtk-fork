@@ -33,13 +33,13 @@
                     </object>
                 </child>
                 <child>
-                    <object class="GtkImage" id="play_icon">
+                    <object class="GtkDrawingArea" id="play_icon">
                         <property name="visible">False</property>
-                        <property name="width-request">32</property>
+                        <property name="content-width">16</property>
+                        <property name="content-height">16</property>
                         <property name="halign">center</property>
                         <property name="valign">center</property>
-                        <property name="pixel-size">15</property>
-                        <property name="icon-name">playing-bars-symbolic</property>
+                        <property name="hexpand">True</property>
                         <style>
                             <class name="song-playing-bars" />
                         </style>

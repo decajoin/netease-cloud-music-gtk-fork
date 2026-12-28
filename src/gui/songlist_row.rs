@@ -95,13 +95,173 @@ impl SonglistRow {
 
     pub fn switch_image(&self, visible: bool) {
         let imp = self.imp();
+        imp.playing_visible.set(visible);
         imp.play_icon.set_visible(visible);
         imp.index_label.set_visible(!visible);
         if visible {
             self.add_css_class("song-row-playing");
+            if !imp.playback_active.get() {
+                imp.eq_heights.set(EQ_PAUSED_HEIGHTS);
+                imp.play_icon.queue_draw();
+            }
+            self.sync_eq_animation();
         } else {
             self.remove_css_class("song-row-playing");
+            self.stop_eq_tick();
+            imp.eq_heights.set(EQ_PAUSED_HEIGHTS);
         }
+    }
+
+    pub fn set_playback_active(&self, active: bool) {
+        let imp = self.imp();
+        if imp.playback_active.replace(active) != active {
+            self.sync_eq_animation();
+        }
+    }
+
+    fn setup_eq_indicator(&self) {
+        let area = self.imp().play_icon.get();
+        let row_weak = self.downgrade();
+        area.set_draw_func(move |area, cr, width, height| {
+            let Some(row) = row_weak.upgrade() else {
+                return;
+            };
+            let heights = row.imp().eq_heights.get();
+            let color = area.color();
+            cr.set_source_rgba(
+                color.red() as f64,
+                color.green() as f64,
+                color.blue() as f64,
+                color.alpha() as f64,
+            );
+
+            let scale = (width.min(height) as f64) / 16.0;
+            let offset_x = (width as f64 - 16.0 * scale) * 0.5;
+            let offset_y = (height as f64 - 16.0 * scale) * 0.5;
+            let _ = cr.save();
+            cr.translate(offset_x, offset_y);
+            cr.scale(scale, scale);
+
+            let xs = [2.0_f64, 6.7_f64, 11.4_f64];
+            let bar_w = 2.6_f64;
+            let r = bar_w * 0.5;
+            let y_bottom = 14.0_f64;
+
+            for (&x, &h) in xs.iter().zip(heights.iter()) {
+                let h = h.clamp(bar_w, 12.0);
+                let y_top = y_bottom - h;
+                let cx = x + r;
+                cr.new_sub_path();
+                cr.arc(cx, y_top + r, r, std::f64::consts::PI, 2.0 * std::f64::consts::PI);
+                cr.arc(cx, y_bottom - r, r, 0.0, std::f64::consts::PI);
+                cr.close_path();
+                let _ = cr.fill();
+            }
+            let _ = cr.restore();
+        });
+
+        let row_weak = self.downgrade();
+        area.connect_map(move |_| {
+            if let Some(row) = row_weak.upgrade() {
+                row.sync_eq_animation();
+            }
+        });
+
+        let row_weak = self.downgrade();
+        area.connect_unmap(move |_| {
+            if let Some(row) = row_weak.upgrade() {
+                row.stop_eq_tick();
+            }
+        });
+    }
+
+    fn stop_eq_tick(&self) {
+        if let Some(id) = self.imp().eq_tick_id.borrow_mut().take() {
+            id.remove();
+        }
+        self.imp().eq_last_time_us.set(0);
+    }
+
+    fn sync_eq_animation(&self) {
+        let imp = self.imp();
+        let area = imp.play_icon.get();
+        if !imp.playing_visible.get() || !area.is_mapped() {
+            self.stop_eq_tick();
+            return;
+        }
+        let active = imp.playback_active.get();
+        let at_rest = imp
+            .eq_heights
+            .get()
+            .iter()
+            .zip(EQ_PAUSED_HEIGHTS.iter())
+            .all(|(cur, dst)| (cur - dst).abs() < 0.15);
+        if !active && at_rest {
+            imp.eq_heights.set(EQ_PAUSED_HEIGHTS);
+            self.stop_eq_tick();
+            area.queue_draw();
+            return;
+        }
+        if imp.eq_tick_id.borrow().is_some() {
+            return;
+        }
+        imp.eq_last_time_us.set(0);
+        let row_weak = self.downgrade();
+        let tick_id = area.add_tick_callback(move |area, clock| {
+            let Some(row) = row_weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            let imp = row.imp();
+            if !imp.playing_visible.get() || !area.is_mapped() {
+                let _ = imp.eq_tick_id.borrow_mut().take();
+                imp.eq_last_time_us.set(0);
+                return glib::ControlFlow::Break;
+            }
+
+            let now_us = clock.frame_time();
+            let last_us = imp.eq_last_time_us.replace(now_us);
+            let dt = if last_us > 0 && now_us > last_us {
+                ((now_us - last_us) as f64 / 1_000_000.0).min(0.05)
+            } else {
+                1.0 / 60.0
+            };
+
+            let mut cur = imp.eq_heights.get();
+            if imp.playback_active.get() {
+                let phase = imp.eq_phase.get() + dt;
+                imp.eq_phase.set(phase);
+                let target = eq_target_heights(phase);
+                let alpha = 1.0 - (-dt * 18.0).exp();
+                for i in 0..3 {
+                    cur[i] += (target[i] - cur[i]) * alpha;
+                }
+                imp.eq_heights.set(cur);
+                area.queue_draw();
+                glib::ControlFlow::Continue
+            } else {
+                // 暂停时平滑回落到静态 3 条高度后停止刷新（0% CPU）
+                let alpha = 1.0 - (-dt * 14.0).exp();
+                let mut settled = true;
+                for i in 0..3 {
+                    cur[i] += (EQ_PAUSED_HEIGHTS[i] - cur[i]) * alpha;
+                    if (cur[i] - EQ_PAUSED_HEIGHTS[i]).abs() >= 0.12 {
+                        settled = false;
+                    }
+                }
+                if settled {
+                    imp.eq_heights.set(EQ_PAUSED_HEIGHTS);
+                    area.queue_draw();
+                    let _ = imp.eq_tick_id.borrow_mut().take();
+                    imp.eq_last_time_us.set(0);
+                    glib::ControlFlow::Break
+                } else {
+                    imp.eq_heights.set(cur);
+                    area.queue_draw();
+                    glib::ControlFlow::Continue
+                }
+            }
+        });
+        imp.eq_tick_id.replace(Some(tick_id));
     }
 
     pub fn set_like_button_visible(&self, visible: bool) {
@@ -118,6 +278,25 @@ impl SonglistRow {
 
     pub fn set_remove_button_visible(&self, visible: bool) {
         self.imp().remove_button.set_visible(visible);
+    }
+
+    pub fn set_custom_remove(&self, enabled: bool, tooltip: Option<&str>) {
+        self.imp().custom_remove.set(enabled);
+        if let Some(tip) = tooltip {
+            self.imp().remove_button.set_tooltip_text(Some(tip));
+        } else {
+            self.imp()
+                .remove_button
+                .set_tooltip_text(Some(&gettext("Remove song")));
+        }
+    }
+
+    pub fn connect_remove_clicked<F: Fn(&Self) + 'static>(&self, f: F) -> SignalHandlerId {
+        self.connect_local("remove-clicked", false, move |args| {
+            let row = args[0].get::<Self>().unwrap();
+            f(&row);
+            None
+        })
     }
 
     pub fn thumb_cache_info(&self) -> Option<(String, PathBuf)> {
@@ -167,6 +346,7 @@ impl SonglistRow {
     }
 
     pub fn clear_item_handlers(&self) {
+        self.stop_eq_tick();
         if let Some((item_weak, ids)) = self.imp().bound_item.borrow_mut().take() {
             if let Some(item) = item_weak.upgrade() {
                 for id in ids {
@@ -347,6 +527,10 @@ impl SonglistRow {
     #[template_callback]
     fn remove_button_clicked_cb(&self) {
         let imp = self.imp();
+        if imp.custom_remove.get() {
+            self.emit_by_name::<()>("remove-clicked", &[]);
+            return;
+        }
         let Some(sender) = imp.sender.get() else {
             return;
         };
@@ -407,6 +591,18 @@ pub(crate) fn highest_quality_badge(
     best
 }
 
+/// 暂停态静态三柱高度（与原 SVG 视觉比例一致，略收敛以区分播放中律动）
+const EQ_PAUSED_HEIGHTS: [f64; 3] = [5.2, 9.6, 6.8];
+
+/// 三根不等频多谐波包络，产生自然有节奏感且不单调的音频条跳动
+fn eq_target_heights(t: f64) -> [f64; 3] {
+    let w0 = 0.5 + 0.34 * (t * 6.4).sin() + 0.16 * (t * 11.3 + 0.8).sin();
+    let w1 = 0.5 + 0.36 * (t * 8.1 + 1.9).sin() + 0.14 * (t * 13.7 + 0.2).sin();
+    let w2 = 0.5 + 0.34 * (t * 5.7 + 3.4).sin() + 0.16 * (t * 10.1 + 2.1).sin();
+    let to_h = |w: f64| 3.2 + w.clamp(0.0, 1.0) * 8.8;
+    [to_h(w0), to_h(w1), to_h(w2)]
+}
+
 mod imp {
 
     use super::*;
@@ -417,7 +613,7 @@ mod imp {
         #[template_child]
         pub index_label: TemplateChild<Label>,
         #[template_child]
-        pub play_icon: TemplateChild<Image>,
+        pub play_icon: TemplateChild<DrawingArea>,
         #[template_child]
         pub cover_image: TemplateChild<Image>,
         #[template_child]
@@ -455,6 +651,14 @@ mod imp {
         pub like: Cell<bool>,
         pub playable: Cell<bool>,
         pub not_ignore_grey: Cell<bool>,
+        pub custom_remove: Cell<bool>,
+
+        pub playing_visible: Cell<bool>,
+        pub playback_active: Cell<bool>,
+        pub eq_heights: Cell<[f64; 3]>,
+        pub eq_phase: Cell<f64>,
+        pub eq_last_time_us: Cell<i64>,
+        pub eq_tick_id: RefCell<Option<gtk::TickCallbackId>>,
     }
 
     #[glib::object_subclass]
@@ -476,12 +680,19 @@ mod imp {
     impl ObjectImpl for SonglistRow {
         fn constructed(&self) {
             self.parent_constructed();
-            self.obj().set_cover_placeholder();
+            self.eq_heights.set(EQ_PAUSED_HEIGHTS);
+            let obj = self.obj();
+            obj.set_cover_placeholder();
+            obj.setup_eq_indicator();
         }
 
         fn signals() -> &'static [Signal] {
-            static SIGNALS: Lazy<Vec<Signal>> =
-                Lazy::new(|| vec![Signal::builder("activated").build()]);
+            static SIGNALS: Lazy<Vec<Signal>> = Lazy::new(|| {
+                vec![
+                    Signal::builder("activated").build(),
+                    Signal::builder("remove-clicked").build(),
+                ]
+            });
             SIGNALS.as_ref()
         }
 
