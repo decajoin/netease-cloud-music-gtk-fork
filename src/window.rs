@@ -36,6 +36,8 @@ mod imp {
     #[template(resource = "/com/gitee/gmg137/NeteaseCloudMusicGtk4/gtk/window.ui")]
     pub struct NeteaseCloudMusicGtk4Window {
         #[template_child]
+        pub toolbar_view: TemplateChild<adw::ToolbarView>,
+        #[template_child]
         pub header_bar: TemplateChild<adw::HeaderBar>,
         #[template_child]
         pub gbox: TemplateChild<Box>,
@@ -112,7 +114,7 @@ mod imp {
     impl ObjectSubclass for NeteaseCloudMusicGtk4Window {
         const NAME: &'static str = "NeteaseCloudMusicGtk4Window";
         type Type = super::NeteaseCloudMusicGtk4Window;
-        type ParentType = ApplicationWindow;
+        type ParentType = adw::ApplicationWindow;
 
         fn class_init(klass: &mut Self::Class) {
             klass.bind_template();
@@ -128,6 +130,7 @@ mod imp {
         fn constructed(&self) {
             let obj = self.obj();
             self.parent_constructed();
+            ensure_songlist_css();
 
             self.page_stack
                 .set(PageStack::new(self.base_stack.get()))
@@ -217,11 +220,12 @@ mod imp {
     impl WidgetImpl for NeteaseCloudMusicGtk4Window {}
     impl WindowImpl for NeteaseCloudMusicGtk4Window {}
     impl ApplicationWindowImpl for NeteaseCloudMusicGtk4Window {}
+    impl adw::subclass::prelude::AdwApplicationWindowImpl for NeteaseCloudMusicGtk4Window {}
 }
 
 glib::wrapper! {
     pub struct NeteaseCloudMusicGtk4Window(ObjectSubclass<imp::NeteaseCloudMusicGtk4Window>)
-        @extends gtk::Widget, gtk::Window, gtk::ApplicationWindow,
+        @extends gtk::Widget, gtk::Window, gtk::ApplicationWindow, adw::ApplicationWindow,
         @implements gio::ActionGroup, gio::ActionMap, gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Native, gtk::Root, gtk::ShortcutManager;
 }
 
@@ -809,6 +813,32 @@ impl NeteaseCloudMusicGtk4Window {
         back_button.set_visible(visible);
         label_title.set_visible(visible);
         switcher_title.set_visible(!visible);
+        self.sync_chrome_immersive();
+    }
+
+    /// 按当前页面类型切换顶栏/底栏沉浸穿透模式，彻底消除沉浸页上下的实心灰条。
+    fn sync_chrome_immersive(&self) {
+        let imp = self.imp();
+        let Some(page_stack) = imp.page_stack.get() else {
+            return;
+        };
+        let cur = page_stack.top_page().child();
+        let tv = imp.toolbar_view.get();
+        tv.remove_css_class("chrome-immersive");
+        tv.remove_css_class("chrome-top-immersive");
+
+        if cur.is::<PlayListLyricsPage>() {
+            tv.set_extend_content_to_top_edge(true);
+            tv.set_extend_content_to_bottom_edge(true);
+            tv.add_css_class("chrome-immersive");
+        } else if cur.is::<SonglistPage>() {
+            tv.set_extend_content_to_top_edge(true);
+            tv.set_extend_content_to_bottom_edge(false);
+            tv.add_css_class("chrome-top-immersive");
+        } else {
+            tv.set_extend_content_to_top_edge(false);
+            tv.set_extend_content_to_bottom_edge(false);
+        }
     }
     pub fn page_set_info(&self, title: &str) {
         let imp = self.imp();

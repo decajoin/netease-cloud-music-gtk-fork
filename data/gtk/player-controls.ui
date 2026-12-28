@@ -2,20 +2,25 @@
 <interface>
     <requires lib="gtk" version="4.0" />
     <template class="PlayerControls" parent="GtkBox">
-        <property name="valign">fill</property>
+        <property name="valign">center</property>
         <property name="halign">fill</property>
+        <property name="hexpand">true</property>
         <property name="orientation">horizontal</property>
-        <property name="margin-start">20</property>
-        <property name="margin-end">20</property>
-        <property name="spacing">5</property>
+        <property name="margin-start">18</property>
+        <property name="margin-end">18</property>
+        <property name="margin-top">8</property>
+        <property name="margin-bottom">8</property>
+        <property name="spacing">12</property>
         <child>
             <object class="GtkBox">
                 <property name="halign">start</property>
                 <property name="valign">center</property>
                 <property name="orientation">horizontal</property>
+                <property name="spacing">4</property>
                 <child>
                     <object class="GtkButton" id="prev_button">
-                        <property name="halign">fill</property>
+                        <property name="focus-on-click">false</property>
+                        <property name="halign">center</property>
                         <property name="valign">center</property>
                         <property name="icon-name">media-skip-backward-symbolic</property>
                         <signal name="clicked" handler="prev_button_clicked_cb" swapped="true" />
@@ -27,22 +32,23 @@
                 </child>
                 <child>
                     <object class="GtkButton" id="play_button">
-                        <property name="width-request">50</property>
-                        <property name="height-request">50</property>
-                        <property name="halign">fill</property>
-                        <property name="valign">fill</property>
+                        <property name="focus-on-click">false</property>
+                        <property name="width-request">38</property>
+                        <property name="height-request">38</property>
+                        <property name="halign">center</property>
+                        <property name="valign">center</property>
                         <property name="icon-name">media-playback-start-symbolic</property>
                         <signal name="clicked" handler="play_button_clicked_cb" swapped="true" />
                         <style>
                             <class name="circular" />
-                            <class name="flat" />
-                            <class name="large-icons" />
+                            <class name="player-play-btn" />
                         </style>
                     </object>
                 </child>
                 <child>
                     <object class="GtkButton" id="next_button">
-                        <property name="halign">fill</property>
+                        <property name="focus-on-click">false</property>
+                        <property name="halign">center</property>
                         <property name="valign">center</property>
                         <property name="icon-name">media-skip-forward-symbolic</property>
                         <signal name="clicked" handler="next_button_clicked_cb" swapped="true" />
@@ -55,15 +61,29 @@
             </object>
         </child>
         <child>
-            <object class="GtkImage" id="cover_image">
-                <property name="halign">fill</property>
+            <object class="GtkBox">
+                <property name="width-request">44</property>
+                <property name="height-request">44</property>
+                <property name="halign">start</property>
                 <property name="valign">center</property>
-                <property name="icon-name">image-missing-symbolic</property>
-                <property name="pixel-size">50</property>
-                <property name="tooltip-text" translatable="yes">View Album</property>
+                <property name="hexpand">false</property>
+                <property name="vexpand">false</property>
+                <property name="overflow">hidden</property>
+                <style>
+                    <class name="player-cover-box" />
+                </style>
                 <child>
-                    <object class="GtkGestureClick">
-                        <signal name="pressed" handler="cover_clicked_cb" swapped="true" />
+                    <object class="GtkImage" id="cover_image">
+                        <property name="halign">center</property>
+                        <property name="valign">center</property>
+                        <property name="icon-name">audio-x-generic-symbolic</property>
+                        <property name="pixel-size">44</property>
+                        <property name="tooltip-text" translatable="yes">View Album</property>
+                        <child>
+                            <object class="GtkGestureClick">
+                                <signal name="pressed" handler="cover_clicked_cb" swapped="true" />
+                            </object>
+                        </child>
                     </object>
                 </child>
             </object>
@@ -72,20 +92,21 @@
             <object class="GtkBox">
                 <property name="valign">center</property>
                 <property name="orientation">vertical</property>
+                <property name="spacing">2</property>
                 <child>
                     <object class="GtkLabel" id="title_label">
                         <property name="halign">start</property>
-                        <property name="valign">fill</property>
+                        <property name="xalign">0</property>
                         <property name="label">歌曲名</property>
-                        <property name="max-width-chars">12</property>
-                        <property name="ellipsize">middle</property>
+                        <property name="max-width-chars">14</property>
+                        <property name="ellipsize">end</property>
                         <child>
                             <object class="GtkGestureClick">
                                 <signal name="pressed" handler="title_clicked_cb" swapped="true" />
                             </object>
                         </child>
                         <style>
-                            <class name="heading" />
+                            <class name="player-title-label" />
                         </style>
                     </object>
                 </child>
@@ -98,15 +119,19 @@
                             <object class="GtkLabel" id="artist_label">
                                 <property name="halign">start</property>
                                 <property name="valign">center</property>
+                                <property name="xalign">0</property>
                                 <property name="label">歌手名</property>
-                                <property name="max-width-chars">12</property>
-                                <property name="ellipsize">middle</property>
+                                <property name="max-width-chars">14</property>
+                                <property name="ellipsize">end</property>
                                 <property name="tooltip-text" translatable="yes">View Artist</property>
                                 <child>
                                     <object class="GtkGestureClick">
                                         <signal name="pressed" handler="artist_clicked_cb" swapped="true" />
                                     </object>
                                 </child>
+                                <style>
+                                    <class name="player-artist-label" />
+                                </style>
                             </object>
                         </child>
                         <child>
@@ -130,6 +155,9 @@
                 <property name="hexpand">true</property>
                 <property name="adjustment">seek_adjustment</property>
                 <signal name="change-value" handler="seek_scale_cb" swapped="true" />
+                <style>
+                    <class name="player-seek-scale" />
+                </style>
             </object>
         </child>
         <child>
@@ -137,25 +165,31 @@
                 <property name="valign">center</property>
                 <property name="orientation">horizontal</property>
                 <property name="spacing">3</property>
+                <style>
+                    <class name="player-time-box" />
+                </style>
                 <child>
                     <object class="GtkLabel" id="progress_time_label">
-                        <property name="halign">fill</property>
                         <property name="valign">center</property>
-                        <property name="label">0.0</property>
+                        <property name="label">00:00</property>
+                        <attributes>
+                            <attribute name="font-features" value="tnum=1" />
+                        </attributes>
                     </object>
                 </child>
                 <child>
                     <object class="GtkLabel">
-                        <property name="halign">fill</property>
                         <property name="valign">center</property>
                         <property name="label">/</property>
                     </object>
                 </child>
                 <child>
                     <object class="GtkLabel" id="duration_label">
-                        <property name="halign">fill</property>
                         <property name="valign">center</property>
-                        <property name="label">0.0</property>
+                        <property name="label">00:00</property>
+                        <attributes>
+                            <attribute name="font-features" value="tnum=1" />
+                        </attributes>
                     </object>
                 </child>
             </object>
@@ -165,49 +199,52 @@
                 <property name="valign">center</property>
                 <property name="halign">end</property>
                 <property name="orientation">horizontal</property>
-                <property name="spacing">3</property>
+                <property name="spacing">2</property>
                 <child>
                     <object class="GtkButton" id="fm_trash_button">
                         <property name="visible">False</property>
-                        <property name="halign">fill</property>
+                        <property name="focus-on-click">false</property>
                         <property name="valign">center</property>
                         <property name="tooltip-text" translatable="yes">Not interested (Skip)</property>
                         <property name="icon-name">user-trash-symbolic</property>
                         <signal name="clicked" handler="fm_trash_button_cb" swapped="true" />
                         <style>
                             <class name="flat" />
+                            <class name="circular" />
                         </style>
                     </object>
                 </child>
                 <child>
                     <object class="GtkButton" id="moved_button">
-                        <property name="halign">fill</property>
+                        <property name="focus-on-click">false</property>
                         <property name="valign">center</property>
                         <property name="tooltip-text" translatable="yes">Intelligent Mode</property>
-                        <property name="icon-name">emote-love-symbolic</property>
+                        <property name="icon-name">heartbeat-mode-symbolic</property>
                         <signal name="clicked" handler="moved_button_cb" swapped="true" />
                         <style>
                             <class name="flat" />
+                            <class name="circular" />
                         </style>
                     </object>
                 </child>
                 <child>
                     <object class="GtkButton" id="like_button">
-                        <property name="halign">fill</property>
+                        <property name="focus-on-click">false</property>
                         <property name="valign">center</property>
                         <property name="tooltip-text" translatable="yes">Like</property>
-                        <property name="icon-name">starred-symbolic</property>
+                        <property name="icon-name">heart-outline-symbolic</property>
                         <signal name="clicked" handler="like_button_cb" swapped="true" />
                         <style>
                             <class name="flat" />
+                            <class name="song-like-btn" />
                         </style>
                     </object>
                 </child>
                 <child>
                     <object class="GtkScaleButton" id="volume_button">
-                        <property name="halign">fill</property>
+                        <property name="focus-on-click">false</property>
                         <property name="valign">center</property>
-<property name="adjustment">volume_adjustment</property>
+                        <property name="adjustment">volume_adjustment</property>
                     </object>
                 </child>
                 <child>
@@ -218,7 +255,7 @@
                         <child>
                             <object class="GtkBox" id="replayBox">
                                 <property name="focusable">False</property>
-                                <property name="spacing">6</property>
+                                <property name="spacing">4</property>
                                 <child>
                                     <object class="GtkImage" id="repeat_image">
                                         <property name="focusable">False</property>
@@ -242,13 +279,14 @@
                 </child>
                 <child>
                     <object class="GtkButton">
-                        <property name="halign">fill</property>
+                        <property name="focus-on-click">false</property>
                         <property name="valign">center</property>
                         <property name="tooltip-text" translatable="yes">Playlist/Lyrics</property>
-                        <property name="icon_name">view-list-symbolic</property>
+                        <property name="icon-name">view-list-symbolic</property>
                         <signal name="clicked" handler="playlist_lyrics_cb" swapped="true" />
                         <style>
                             <class name="flat" />
+                            <class name="circular" />
                         </style>
                     </object>
                 </child>

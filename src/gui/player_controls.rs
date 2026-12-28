@@ -1603,9 +1603,9 @@ mod imp {
                 .transform_to(|_, v: bool| {
                     Some(
                         (if v {
-                            "starred-symbolic"
+                            "heart-filled-symbolic"
                         } else {
-                            "non-starred-symbolic"
+                            "heart-outline-symbolic"
                         })
                         .to_string(),
                     )
@@ -1646,8 +1646,14 @@ mod imp {
                     self.duration.replace(val);
                 }
                 "like" => {
-                    let like = value.get().expect("The value needs to be of type `bool`.");
+                    let like: bool = value.get().expect("The value needs to be of type `bool`.");
                     self.like.replace(like);
+                    let btn = self.like_button.get();
+                    if like {
+                        btn.add_css_class("liked");
+                    } else {
+                        btn.remove_css_class("liked");
+                    }
                 }
                 "scale-value" => {
                     let scale_value = value.get().expect("The value needs to be of type `f64`.");

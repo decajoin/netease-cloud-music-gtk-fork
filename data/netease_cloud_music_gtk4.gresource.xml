@@ -31,6 +31,7 @@
         <file preprocess="xml-stripblanks" alias="personal-fm-symbolic.svg">icons/hicolor/symbolic/apps/personal-fm-symbolic.svg</file>
         <file preprocess="xml-stripblanks" alias="heart-filled-symbolic.svg">icons/hicolor/symbolic/apps/heart-filled-symbolic.svg</file>
         <file preprocess="xml-stripblanks" alias="heart-outline-symbolic.svg">icons/hicolor/symbolic/apps/heart-outline-symbolic.svg</file>
+        <file preprocess="xml-stripblanks" alias="heartbeat-mode-symbolic.svg">icons/hicolor/symbolic/apps/heartbeat-mode-symbolic.svg</file>
         <file preprocess="xml-stripblanks" alias="playing-bars-symbolic.svg">icons/hicolor/symbolic/apps/playing-bars-symbolic.svg</file>
         <file preprocess="xml-stripblanks" alias="headphones-symbolic.svg">icons/hicolor/symbolic/apps/headphones-symbolic.svg</file>
         <file preprocess="xml-stripblanks" alias="play-record-symbolic.svg">icons/hicolor/symbolic/apps/play-record-symbolic.svg</file>
