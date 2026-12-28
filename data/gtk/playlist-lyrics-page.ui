@@ -9,6 +9,7 @@
                 <property name="content">
                     <object class="SongListView" id="songs_list">
                         <property name="width-request">500</property>
+                        <property name="compact">true</property>
                         <property name="clamp-maximum-size">1000</property>
                         <property name="clamp-tightening-threshold">730</property>
                     </object>

@@ -4,25 +4,88 @@
     <template class="SonglistRow" parent="GtkListBoxRow">
         <property name="focusable">False</property>
         <property name="selectable">False</property>
-        <property name="height-request">59</property>
+        <property name="height-request">60</property>
         <style>
             <class name="song_row" />
         </style>
         <child>
             <object class="GtkBox">
                 <property name="focusable">False</property>
-                <property name="margin-end">18</property>
+                <property name="orientation">horizontal</property>
+                <property name="spacing">10</property>
+                <property name="valign">center</property>
                 <child>
                     <object class="GtkBox">
-                        <property name="focusable">False</property>
+                        <property name="width-request">34</property>
+                        <property name="halign">center</property>
+                        <property name="valign">center</property>
                         <child>
-                            <object class="GtkBox">
-                                <property name="width-request">30</property>
+                            <object class="GtkLabel" id="index_label">
+                                <property name="focusable">False</property>
+                                <property name="halign">center</property>
+                                <property name="valign">center</property>
+                                <property name="hexpand">True</property>
+                                <property name="single-line-mode">True</property>
+                                <attributes>
+                                    <attribute name="font-features" value="tnum=1" />
+                                </attributes>
+                                <style>
+                                    <class name="song-index-label" />
+                                </style>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkImage" id="play_icon">
+                                <property name="visible">False</property>
+                                <property name="halign">center</property>
+                                <property name="valign">center</property>
+                                <property name="hexpand">True</property>
+                                <property name="pixel-size">15</property>
+                                <property name="icon-name">playing-bars-symbolic</property>
+                                <style>
+                                    <class name="song-playing-bars" />
+                                </style>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkBox" id="cover_box">
+                        <property name="width-request">40</property>
+                        <property name="height-request">40</property>
+                        <property name="valign">center</property>
+                        <property name="overflow">hidden</property>
+                        <style>
+                            <class name="song-cover-box" />
+                        </style>
+                        <child>
+                            <object class="GtkStack" id="cover_stack">
+                                <property name="transition-type">crossfade</property>
+                                <property name="transition-duration">160</property>
                                 <child>
-                                    <object class="GtkImage" id="play_icon">
-                                        <property name="margin-start">15</property>
-                                        <property name="visible">False</property>
-                                        <property name="icon-name">media-playback-start-symbolic</property>
+                                    <object class="GtkStackPage">
+                                        <property name="name">placeholder</property>
+                                        <property name="child">
+                                            <object class="GtkImage">
+                                                <property name="icon-name">audio-x-generic-symbolic</property>
+                                                <property name="pixel-size">18</property>
+                                                <property name="halign">center</property>
+                                                <property name="valign">center</property>
+                                                <property name="opacity">0.45</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkStackPage">
+                                        <property name="name">image</property>
+                                        <property name="child">
+                                            <object class="GtkPicture" id="cover_picture">
+                                                <property name="width-request">40</property>
+                                                <property name="height-request">40</property>
+                                                <property name="content-fit">cover</property>
+                                            </object>
+                                        </property>
                                     </object>
                                 </child>
                             </object>
@@ -30,113 +93,155 @@
                     </object>
                 </child>
                 <child>
-                    <object class="GtkBox" id="_title_box">
-                        <property name="focusable">False</property>
+                    <object class="GtkBox">
+                        <property name="orientation">vertical</property>
                         <property name="hexpand">True</property>
+                        <property name="valign">center</property>
+                        <property name="spacing">2</property>
+                        <property name="margin-end">8</property>
                         <child>
                             <object class="GtkLabel" id="title_label">
                                 <property name="focusable">False</property>
+                                <property name="use-markup">True</property>
                                 <property name="xalign">0</property>
-                                <property name="halign">start</property>
+                                <property name="halign">fill</property>
                                 <property name="hexpand">True</property>
                                 <property name="ellipsize">end</property>
-                                <property name="max_width_chars">90</property>
-                                <property name="justify">fill</property>
-                                <property name="margin-start">9</property>
+                                <property name="single-line-mode">True</property>
+                                <style>
+                                    <class name="song-title-label" />
+                                </style>
                             </object>
                         </child>
-                    </object>
-                </child>
-                <child>
-                    <object class="GtkBox" id="_artist_box">
-                        <property name="focusable">False</property>
-                        <property name="hexpand">True</property>
                         <child>
-                            <object class="GtkLabel" id="artist_label">
-                                <property name="margin-start">8</property>
-                                <property name="focusable">False</property>
-                                <property name="xalign">0</property>
-                                <property name="halign">start</property>
-                                <property name="hexpand">True</property>
-                                <property name="ellipsize">end</property>
-                                <property name="max_width_chars">90</property>
-                                <property name="justify">fill</property>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">5</property>
+                                <property name="valign">center</property>
+                                <child>
+                                    <object class="GtkLabel" id="quality_badge">
+                                        <property name="visible">False</property>
+                                        <property name="valign">center</property>
+                                        <property name="single-line-mode">True</property>
+                                        <style>
+                                            <class name="song-row-badge" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel" id="vip_badge">
+                                        <property name="visible">False</property>
+                                        <property name="valign">center</property>
+                                        <property name="single-line-mode">True</property>
+                                        <style>
+                                            <class name="song-row-badge" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel" id="artist_label">
+                                        <property name="focusable">False</property>
+                                        <property name="xalign">0</property>
+                                        <property name="halign">fill</property>
+                                        <property name="hexpand">True</property>
+                                        <property name="ellipsize">end</property>
+                                        <property name="single-line-mode">True</property>
+                                        <style>
+                                            <class name="song-artist-label" />
+                                        </style>
+                                    </object>
+                                </child>
                             </object>
                         </child>
                     </object>
                 </child>
                 <child>
-                    <object class="GtkBox" id="_album_duration_box">
-                        <property name="focusable">False</property>
-                        <property name="hexpand">True</property>
+                    <object class="GtkBox" id="album_box">
+                        <property name="width-request">210</property>
+                        <property name="valign">center</property>
+                        <property name="margin-end">8</property>
                         <child>
                             <object class="GtkLabel" id="album_label">
                                 <property name="focusable">False</property>
                                 <property name="xalign">0</property>
-                                <property name="halign">start</property>
+                                <property name="halign">fill</property>
                                 <property name="hexpand">True</property>
                                 <property name="ellipsize">end</property>
-                                <property name="max_width_chars">90</property>
-                                <property name="justify">fill</property>
+                                <property name="single-line-mode">True</property>
+                                <style>
+                                    <class name="song-album-label" />
+                                </style>
                             </object>
                         </child>
-                        <child>
-                            <object class="GtkLabel" id="duration_label">
-                                <property name="focusable">False</property>
-                                <property name="halign">end</property>
-                                <property name="hexpand">True</property>
-                                <property name="single_line_mode">True</property>
-                                <property name="margin-end">12</property>
-                                <attributes>
-                                    <attribute name="font-features" value="tnum=1" />
-                                </attributes>
-                            </object>
-                        </child>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkBox">
+                        <property name="orientation">horizontal</property>
+                        <property name="spacing">2</property>
+                        <property name="valign">center</property>
                         <child>
                             <object class="GtkButton" id="play_next_button">
-                                <property name="halign">end</property>
                                 <property name="valign">center</property>
                                 <property name="icon-name">list-add-symbolic</property>
                                 <property name="tooltip-text" translatable="yes">Play next</property>
                                 <signal name="clicked" handler="play_next_button_clicked_cb" swapped="true" />
                                 <style>
                                     <class name="flat" />
-                                </style>
-                            </object>
-                        </child>
-                        <child>
-                            <object class="GtkButton" id="like_button">
-                                <property name="halign">end</property>
-                                <property name="valign">center</property>
-                                <property name="icon-name">non-starred-symbolic</property>
-                                <property name="tooltip-text" translatable="yes">Like song</property>
-                                <signal name="clicked" handler="like_button_clicked_cb" swapped="true" />
-                                <style>
-                                    <class name="flat" />
+                                    <class name="song-row-hover-btn" />
                                 </style>
                             </object>
                         </child>
                         <child>
                             <object class="GtkButton" id="album_button">
-                                <property name="halign">end</property>
                                 <property name="valign">center</property>
                                 <property name="icon-name">media-optical-cd-audio-symbolic</property>
                                 <property name="tooltip-text" translatable="yes">View album</property>
                                 <signal name="clicked" handler="album_button_clicked_cb" swapped="true" />
                                 <style>
                                     <class name="flat" />
+                                    <class name="song-row-hover-btn" />
                                 </style>
                             </object>
                         </child>
                         <child>
                             <object class="GtkButton" id="remove_button">
-                                <property name="halign">end</property>
                                 <property name="valign">center</property>
                                 <property name="icon-name">user-trash-symbolic</property>
                                 <property name="tooltip-text" translatable="yes">Remove song</property>
                                 <signal name="clicked" handler="remove_button_clicked_cb" swapped="true" />
                                 <style>
                                     <class name="flat" />
+                                    <class name="song-row-hover-btn" />
+                                </style>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkButton" id="like_button">
+                                <property name="valign">center</property>
+                                <property name="icon-name">heart-outline-symbolic</property>
+                                <property name="tooltip-text" translatable="yes">Like song</property>
+                                <signal name="clicked" handler="like_button_clicked_cb" swapped="true" />
+                                <style>
+                                    <class name="flat" />
+                                    <class name="song-like-btn" />
+                                </style>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkLabel" id="duration_label">
+                                <property name="focusable">False</property>
+                                <property name="width-request">48</property>
+                                <property name="xalign">1</property>
+                                <property name="halign">end</property>
+                                <property name="single-line-mode">True</property>
+                                <property name="margin-start">4</property>
+                                <property name="margin-end">4</property>
+                                <attributes>
+                                    <attribute name="font-features" value="tnum=1" />
+                                </attributes>
+                                <style>
+                                    <class name="song-duration-label" />
                                 </style>
                             </object>
                         </child>
@@ -150,12 +255,4 @@
             </object>
         </child>
     </template>
-    <object class="GtkSizeGroup" id="_size_group">
-        <property name="mode">horizontal</property>
-        <widgets>
-            <widget name="_title_box" />
-            <widget name="_artist_box" />
-            <widget name="_album_duration_box" />
-        </widgets>
-    </object>
 </interface>

@@ -20,6 +20,7 @@
         <file compressed="true">themes/themesselector.css</file>
         <file compressed="true">themes/discover.css</file>
         <file compressed="true">themes/heartbeat.css</file>
+        <file compressed="true">themes/songlist.css</file>
     </gresource>
     <gresource prefix="/com/gitee/gmg137/NeteaseCloudMusicGtk4/icons/scalable/apps/">
         <file preprocess="xml-stripblanks" alias="logo.svg">icons/hicolor/scalable/apps/com.gitee.gmg137.NeteaseCloudMusicGtk4.svg</file>
@@ -27,5 +28,9 @@
     <gresource prefix="/com/gitee/gmg137/NeteaseCloudMusicGtk4/icons/symbolic/apps/">
         <file preprocess="xml-stripblanks" alias="logo-symbolic.svg">icons/hicolor/symbolic/apps/com.gitee.gmg137.NeteaseCloudMusicGtk4-symbolic.svg</file>
         <file preprocess="xml-stripblanks" alias="personal-fm-symbolic.svg">icons/hicolor/symbolic/apps/personal-fm-symbolic.svg</file>
+        <file preprocess="xml-stripblanks" alias="heart-filled-symbolic.svg">icons/hicolor/symbolic/apps/heart-filled-symbolic.svg</file>
+        <file preprocess="xml-stripblanks" alias="heart-outline-symbolic.svg">icons/hicolor/symbolic/apps/heart-outline-symbolic.svg</file>
+        <file preprocess="xml-stripblanks" alias="playing-bars-symbolic.svg">icons/hicolor/symbolic/apps/playing-bars-symbolic.svg</file>
+        <file preprocess="xml-stripblanks" alias="headphones-symbolic.svg">icons/hicolor/symbolic/apps/headphones-symbolic.svg</file>
     </gresource>
 </gresources>

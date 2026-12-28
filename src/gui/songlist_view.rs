@@ -6,20 +6,39 @@
 use gio::Settings;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use gtk::{glib, CompositeTemplate, *};
+use gtk::{CompositeTemplate, gdk, glib, *};
 
 use crate::{application::Action, gui::songlist_row::SonglistRow};
 use async_channel::Sender;
 use glib::{
-    clone, subclass::Signal, ParamSpec, ParamSpecBoolean, ParamSpecInt, RustClosure,
-    SignalHandlerId, Value,
+    ParamSpec, ParamSpecBoolean, ParamSpecInt, RustClosure, SendWeakRef, SignalHandlerId, Value,
+    clone, subclass::Signal,
 };
 use ncm_api::SongInfo;
 use once_cell::sync::{Lazy, OnceCell};
 use std::{
     cell::{Cell, RefCell},
+    collections::HashMap,
+    path::PathBuf,
     rc::Rc,
+    sync::{Arc, Once},
 };
+
+static SONGLIST_CSS_ONCE: Once = Once::new();
+
+pub fn ensure_songlist_css() {
+    SONGLIST_CSS_ONCE.call_once(|| {
+        let provider = CssProvider::new();
+        provider.load_from_resource("/com/gitee/gmg137/NeteaseCloudMusicGtk4/themes/songlist.css");
+        if let Some(display) = gdk::Display::default() {
+            style_context_add_provider_for_display(
+                &display,
+                &provider,
+                STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        }
+    });
+}
 
 glib::wrapper! {
     pub struct SongListView(ObjectSubclass<imp::SongListView>)
@@ -63,10 +82,17 @@ impl SongListView {
         let no_act_like = self.property::<bool>("no-act-like");
         let no_act_album = self.property::<bool>("no-act-album");
         let no_act_remove = self.property::<bool>("no-act-remove");
+        let compact = self.property::<bool>("compact");
+        imp.header_like_label.set_visible(!no_act_like);
+
+        let mut next_idx = imp.next_index.get().max(1);
         sis.iter().zip(likes.iter()).for_each(|(si, like)| {
             let sender = sender.clone();
 
             let row = SonglistRow::new(sender.clone(), si);
+            row.set_index(next_idx);
+            next_idx += 1;
+            row.set_compact(compact);
             row.set_property("like", like);
             row.set_like_button_visible(!no_act_like);
             row.set_album_button_visible(!no_act_album);
@@ -102,6 +128,128 @@ impl SongListView {
                 .build();
             listbox.append(&row);
         });
+        imp.next_index.set(next_idx);
+        self.schedule_visible_thumbs_load();
+    }
+
+    /// 懒加载当前视口及上下缓冲范围内的歌曲缩略封面（同专辑自动去重下载）。
+    pub fn schedule_visible_thumbs_load(&self) {
+        let imp = self.imp();
+        if imp.thumb_timer_pending.replace(true) {
+            return;
+        }
+        let view_weak = self.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+            if let Some(view) = view_weak.upgrade() {
+                view.imp().thumb_timer_pending.set(false);
+                view.load_visible_thumbs();
+            }
+        });
+    }
+
+    fn load_visible_thumbs(&self) {
+        let imp = self.imp();
+        let Some(sender) = imp.sender.get() else {
+            return;
+        };
+        let vadj = imp.scroll_win.vadjustment();
+        let view_top = (vadj.value() - 420.0).max(0.0);
+        let page = vadj.page_size().max(720.0);
+        let view_bottom = vadj.value() + page + 420.0;
+
+        let tokens = imp.filter_tokens.borrow();
+        let listbox = imp.listbox.get();
+        let mut y_cursor = 0.0f64;
+        const ROW_ESTIMATE_H: f64 = 64.0;
+
+        let mut child = listbox.first_child();
+        while let Some(widget) = child {
+            if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
+                let visible = tokens.is_empty()
+                    || row
+                        .get_song_info()
+                        .map(|si| song_matches_tokens(&si, &tokens))
+                        .unwrap_or(false);
+                if visible {
+                    let row_top = y_cursor;
+                    let row_bottom = row_top + ROW_ESTIMATE_H;
+                    y_cursor = row_bottom;
+
+                    if row_bottom >= view_top && row_top <= view_bottom && !row.thumb_requested() {
+                        row.mark_thumb_requested();
+                        if let Some((url, path)) = row.thumb_cache_info() {
+                            self.request_row_thumb(row, url, path, sender);
+                        }
+                    } else if row_top > view_bottom {
+                        break;
+                    }
+                }
+            }
+            child = widget.next_sibling();
+        }
+    }
+
+    fn request_row_thumb(
+        &self,
+        row: SonglistRow,
+        url: String,
+        path: PathBuf,
+        sender: &Sender<Action>,
+    ) {
+        let imp = self.imp();
+        if let Some(texture) = imp.thumb_cache.borrow().get(&path) {
+            row.set_cover_texture(texture);
+            return;
+        }
+        if path.exists() {
+            if let Ok(texture) = gdk::Texture::from_filename(&path) {
+                if imp.thumb_cache.borrow().len() < 400 {
+                    imp.thumb_cache.borrow_mut().insert(path, texture.clone());
+                }
+                row.set_cover_texture(&texture);
+                return;
+            }
+        }
+
+        let mut pending = imp.pending_thumbs.borrow_mut();
+        if let Some(waiters) = pending.get_mut(&path) {
+            waiters.push(SendWeakRef::from(row.downgrade()));
+            return;
+        }
+        pending.insert(path.clone(), vec![SendWeakRef::from(row.downgrade())]);
+        drop(pending);
+
+        let view_weak = SendWeakRef::from(self.downgrade());
+        let path_cb = path.clone();
+        let _ = sender.send_blocking(Action::DownloadImage(
+            url,
+            path,
+            80,
+            80,
+            Some(Arc::new(move |_| {
+                if let Some(view) = view_weak.upgrade() {
+                    let waiters = view
+                        .imp()
+                        .pending_thumbs
+                        .borrow_mut()
+                        .remove(&path_cb)
+                        .unwrap_or_default();
+                    if let Ok(texture) = gdk::Texture::from_filename(&path_cb) {
+                        if view.imp().thumb_cache.borrow().len() < 400 {
+                            view.imp()
+                                .thumb_cache
+                                .borrow_mut()
+                                .insert(path_cb.clone(), texture.clone());
+                        }
+                        for w in waiters {
+                            if let Some(r) = w.upgrade() {
+                                r.set_cover_texture(&texture);
+                            }
+                        }
+                    }
+                }
+            })),
+        ));
     }
 
     pub fn get_songinfo_list(&self) -> Vec<SongInfo> {
@@ -129,6 +277,7 @@ impl SongListView {
             .collect();
         *self.imp().filter_tokens.borrow_mut() = tokens;
         self.imp().listbox.invalidate_filter();
+        self.schedule_visible_thumbs_load();
         self.count_filtered_songs()
     }
 
@@ -174,7 +323,10 @@ impl SongListView {
     }
 
     pub fn clear_list(&self) {
-        let listbox = self.imp().listbox.get();
+        let imp = self.imp();
+        imp.next_index.set(1);
+        imp.pending_thumbs.borrow_mut().clear();
+        let listbox = imp.listbox.get();
         while let Some(child) = listbox.last_child() {
             listbox.remove(&child);
         }
@@ -184,7 +336,7 @@ impl SongListView {
         self.imp().listbox.get()
     }
 
-    // 根据当前播放歌曲 id 更新指示符，使 ▶️ 始终指向正在播放的曲目。
+    // 根据当前播放歌曲 id 更新指示符，使律动音柱与红色高亮始终指向正在播放的曲目。
     pub fn update_playing_song(&self, song_id: u64) {
         let listbox = self.list_box();
         let mut child = listbox.first_child();
@@ -205,7 +357,11 @@ impl SongListView {
         let mut child = listbox.first_child();
         while let Some(widget) = child {
             if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
-                if row.get_song_info().map(|si| si.id == song_id).unwrap_or(false) {
+                if row
+                    .get_song_info()
+                    .map(|si| si.id == song_id)
+                    .unwrap_or(false)
+                {
                     row.set_property("like", liked);
                 }
             }
@@ -224,11 +380,13 @@ impl SongListView {
         while let Some(widget) = child {
             if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
                 if let Some(si) = row.get_song_info() {
-                    if si.id == song_id && (tokens.is_empty() || song_matches_tokens(&si, &tokens)) {
+                    if si.id == song_id && (tokens.is_empty() || song_matches_tokens(&si, &tokens))
+                    {
                         listbox.select_row(Some(&row));
                         let scroll_win = self.imp().scroll_win.get();
                         let listbox_weak = listbox.downgrade();
                         let row_weak = row.downgrade();
+                        let view_weak = self.downgrade();
                         glib::idle_add_local_once(move || {
                             if let (Some(listbox), Some(row)) =
                                 (listbox_weak.upgrade(), row_weak.upgrade())
@@ -243,6 +401,9 @@ impl SongListView {
                                         .clamp(vadj.lower(), (vadj.upper() - page).max(vadj.lower()));
                                     vadj.set_value(target);
                                 }
+                            }
+                            if let Some(view) = view_weak.upgrade() {
+                                view.schedule_visible_thumbs_load();
                             }
                         });
                         return true;
@@ -278,16 +439,28 @@ mod imp {
         #[template_child]
         pub adw_clamp: TemplateChild<adw::Clamp>,
         #[template_child]
+        pub header_bar: TemplateChild<Box>,
+        #[template_child]
+        pub header_album_label: TemplateChild<Label>,
+        #[template_child]
+        pub header_like_label: TemplateChild<Label>,
+        #[template_child]
         pub listbox: TemplateChild<ListBox>,
 
         pub sender: OnceCell<Sender<Action>>,
         pub settings: OnceCell<Settings>,
         pub filter_tokens: Rc<RefCell<Vec<String>>>,
 
+        pub next_index: Cell<usize>,
+        pub thumb_timer_pending: Cell<bool>,
+        pub pending_thumbs: RefCell<HashMap<PathBuf, Vec<SendWeakRef<SonglistRow>>>>,
+        pub thumb_cache: RefCell<HashMap<PathBuf, gdk::Texture>>,
+
         no_act_like: Cell<bool>,
         no_act_album: Cell<bool>,
         no_act_remove: Cell<bool>,
         play_from_list: Cell<bool>,
+        compact: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -313,9 +486,27 @@ mod imp {
     impl ObjectImpl for SongListView {
         fn constructed(&self) {
             self.parent_constructed();
+            ensure_songlist_css();
             let obj = self.obj();
 
             obj.setup_settings();
+            self.next_index.set(1);
+
+            let vadj = self.scroll_win.vadjustment();
+            vadj.connect_value_changed(clone!(
+                #[weak(rename_to = view)]
+                obj,
+                move |_| {
+                    view.schedule_visible_thumbs_load();
+                }
+            ));
+            vadj.connect_page_size_notify(clone!(
+                #[weak(rename_to = view)]
+                obj,
+                move |_| {
+                    view.schedule_visible_thumbs_load();
+                }
+            ));
 
             let filter_tokens = self.filter_tokens.clone();
             self.listbox.set_filter_func(move |row| {
@@ -350,9 +541,11 @@ mod imp {
 
         fn signals() -> &'static [Signal] {
             static SIGNALS: Lazy<Vec<Signal>> = Lazy::new(|| {
-                vec![Signal::builder("row-activated")
-                    .param_types([SonglistRow::static_type()])
-                    .build()]
+                vec![
+                    Signal::builder("row-activated")
+                        .param_types([SonglistRow::static_type()])
+                        .build(),
+                ]
             });
             SIGNALS.as_ref()
         }
@@ -364,6 +557,7 @@ mod imp {
                     ParamSpecBoolean::builder("no-act-album").build(),
                     ParamSpecBoolean::builder("no-act-remove").build(),
                     ParamSpecBoolean::builder("play-from-list").build(),
+                    ParamSpecBoolean::builder("compact").build(),
                     ParamSpecInt::builder("clamp-margin-top").build(),
                     ParamSpecInt::builder("clamp-margin-bottom").build(),
                     ParamSpecInt::builder("clamp-maximum-size").build(),
@@ -378,6 +572,7 @@ mod imp {
                 "no-act-like" => {
                     let val = value.get().unwrap();
                     self.no_act_like.replace(val);
+                    self.header_like_label.set_visible(!val);
                 }
                 "no-act-album" => {
                     let val = value.get().unwrap();
@@ -390,6 +585,12 @@ mod imp {
                 "play-from-list" => {
                     let val = value.get().unwrap();
                     self.play_from_list.replace(val);
+                }
+                "compact" => {
+                    let val: bool = value.get().unwrap();
+                    self.compact.replace(val);
+                    self.header_bar.set_visible(!val);
+                    self.header_album_label.set_visible(!val);
                 }
                 "clamp-margin-top" => {
                     let val = value.get().unwrap();
@@ -417,6 +618,7 @@ mod imp {
                 "no-act-album" => self.no_act_album.get().to_value(),
                 "no-act-remove" => self.no_act_remove.get().to_value(),
                 "play-from-list" => self.play_from_list.get().to_value(),
+                "compact" => self.compact.get().to_value(),
                 "clamp-margin-top" => self.adw_clamp.margin_top().to_value(),
                 "clamp-margin-bottom" => self.adw_clamp.margin_bottom().to_value(),
                 "clamp-maximum-size" => self.adw_clamp.maximum_size().to_value(),
