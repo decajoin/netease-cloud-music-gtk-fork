@@ -69,12 +69,17 @@
                 </child>
                 <child type="top">
                     <object class="GtkSearchBar" id="search_bar">
+                        <style>
+                            <class name="app-search-bar" />
+                        </style>
                         <child>
                             <object class="GtkBox">
                                 <child>
                                     <object class="GtkSearchEntry" id="search_entry">
                                         <property name="focusable">True</property>
                                         <property name="halign">center</property>
+                                        <property name="width-request">280</property>
+                                        <property name="placeholder-text" translatable="yes">Search songs, artists, albums...</property>
                                         <signal name="activate" handler="search_entry_cb" swapped="true" />
                                     </object>
                                 </child>

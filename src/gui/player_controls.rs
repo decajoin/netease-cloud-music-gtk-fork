@@ -586,6 +586,12 @@ impl PlayerControls {
                 if let Ok(mut playlist) = imp.playlist.lock() {
                     playlist.set_play_state(false);
                 }
+                if let Some(win) = self
+                    .root()
+                    .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+                {
+                    win.set_playing_state(false);
+                }
             }
             PlayState::Paused => {
                 play_button.set_icon_name("media-playback-start-symbolic");
@@ -593,12 +599,24 @@ impl PlayerControls {
                 if let Ok(mut playlist) = imp.playlist.lock() {
                     playlist.set_play_state(false);
                 }
+                if let Some(win) = self
+                    .root()
+                    .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+                {
+                    win.set_playing_state(false);
+                }
             }
             PlayState::Playing => {
                 play_button.set_icon_name("media-playback-pause-symbolic");
                 imp.scrobble.borrow_mut().on_state_changed(true, now);
                 if let Ok(mut playlist) = imp.playlist.lock() {
                     playlist.set_play_state(true);
+                }
+                if let Some(win) = self
+                    .root()
+                    .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+                {
+                    win.set_playing_state(true);
                 }
             }
             _ => (),
@@ -1105,7 +1123,13 @@ impl PlayerControls {
         match name {
             "volume" => {
                 let value = self.property::<f64>("volume");
-                self.imp().volume_button.get().set_value(value * 10.0);
+                let vol_btn = self.imp().volume_button.get();
+                vol_btn.set_value(value * 10.0);
+                let pct = (value.clamp(0.0, 1.0) * 100.0).round() as i32;
+                vol_btn.set_tooltip_text(Some(&gettext_f(
+                    "Volume {pct}%",
+                    &[("pct", &pct.to_string())],
+                )));
                 if let Some(mpris) = imp.mpris.get() {
                     crate::MAINCONTEXT.spawn_local_with_priority(
                         Priority::LOW,

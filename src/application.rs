@@ -262,7 +262,7 @@ mod imp {
             obj.setup_cache_clear();
             obj.set_accels_for_action("app.quit", &["<primary>q"]);
             obj.set_accels_for_action("win.search-button", &["<primary>f", "slash"]);
-            obj.set_accels_for_action("win.global-search", &["<primary><shift>f"]);
+            obj.set_accels_for_action("win.global-search", &["<primary>k", "<primary><shift>f"]);
             obj.set_accels_for_action("win.back-button", &["<primary>BackSpace", "Escape"]);
             obj.set_accels_for_action("win.seek-forward", &["<primary>Right"]);
             obj.set_accels_for_action("win.seek-backward", &["<primary>Left"]);

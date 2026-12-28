@@ -269,6 +269,12 @@ impl NeteaseCloudMusicGtk4Window {
         self.imp().player_controls.get().seek_to(position_usec);
     }
 
+    pub fn set_playing_state(&self, is_playing: bool) {
+        if let Some(page) = self.imp().playlist_lyrics_page.get() {
+            page.set_playing(is_playing);
+        }
+    }
+
     fn setup_action(&self) {
         let imp = self.imp();
         let sender_ = imp.sender.get().unwrap().clone();

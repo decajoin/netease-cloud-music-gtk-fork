@@ -192,7 +192,7 @@
                                                         <property name="margin-end">32</property>
                                                         <property name="margin-bottom">28</property>
                                                         <child>
-                                                            <object class="GtkBox">
+                                                            <object class="GtkBox" id="big_cover_box">
                                                                 <property name="width-request">260</property>
                                                                 <property name="height-request">260</property>
                                                                 <property name="halign">center</property>
@@ -200,9 +200,15 @@
                                                                 <property name="hexpand">false</property>
                                                                 <property name="vexpand">false</property>
                                                                 <property name="overflow">hidden</property>
+                                                                <property name="tooltip-text" translatable="yes">View Album</property>
                                                                 <style>
                                                                     <class name="lyrics-big-cover" />
                                                                 </style>
+                                                                <child>
+                                                                    <object class="GtkGestureClick">
+                                                                        <signal name="pressed" handler="cover_clicked_cb" swapped="true" />
+                                                                    </object>
+                                                                </child>
                                                                 <child>
                                                                     <object class="GtkImage" id="big_cover_image">
                                                                         <property name="pixel-size">260</property>
@@ -272,9 +278,15 @@
                                                 <property name="vexpand">false</property>
                                                 <property name="valign">center</property>
                                                 <property name="overflow">hidden</property>
+                                                <property name="tooltip-text" translatable="yes">View Album</property>
                                                 <style>
                                                     <class name="lyrics-mini-cover" />
                                                 </style>
+                                                <child>
+                                                    <object class="GtkGestureClick">
+                                                        <signal name="pressed" handler="cover_clicked_cb" swapped="true" />
+                                                    </object>
+                                                </child>
                                                 <child>
                                                     <object class="GtkImage" id="mini_cover_image">
                                                         <property name="pixel-size">46</property>

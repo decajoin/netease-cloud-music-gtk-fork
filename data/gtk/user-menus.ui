@@ -136,17 +136,17 @@
     <object class="GtkBox" id="userbox">
         <property name="halign">fill</property>
         <property name="valign">fill</property>
-        <property name="margin-top">5</property>
-        <property name="margin-bottom">5</property>
-        <property name="margin-start">5</property>
-        <property name="margin-end">5</property>
+        <property name="margin-top">10</property>
+        <property name="margin-bottom">10</property>
+        <property name="margin-start">14</property>
+        <property name="margin-end">14</property>
         <property name="orientation">vertical</property>
-        <property name="spacing">5</property>
+        <property name="spacing">10</property>
         <child>
             <object class="AdwAvatar" id="avatar">
                 <property name="halign">center</property>
                 <property name="valign">center</property>
-                <property name="size">48</property>
+                <property name="size">58</property>
                 <property name="icon-name">avatar-default-symbolic</property>
             </object>
         </child>
@@ -155,23 +155,38 @@
                 <property name="halign">center</property>
                 <property name="valign">center</property>
                 <property name="label">User Name</property>
-                <property name="max-width-chars">12</property>
+                <property name="max-width-chars">18</property>
                 <property name="ellipsize">end</property>
+                <style>
+                    <class name="user-profile-name" />
+                </style>
             </object>
         </child>
         <child>
             <object class="GtkButton" id="logout_button">
                 <property name="tooltip-text" translatable="yes">Logout</property>
-                <property name="margin-top">3</property>
+                <property name="margin-top">4</property>
+                <property name="halign">center</property>
                 <child>
-                    <object class="GtkImage">
+                    <object class="GtkBox">
+                        <property name="orientation">horizontal</property>
+                        <property name="spacing">6</property>
                         <property name="halign">center</property>
-                        <property name="icon-name">system-log-out-symbolic</property>
+                        <child>
+                            <object class="GtkImage">
+                                <property name="icon-name">system-log-out-symbolic</property>
+                                <property name="pixel-size">14</property>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkLabel">
+                                <property name="label" translatable="yes">Logout</property>
+                            </object>
+                        </child>
                     </object>
                 </child>
                 <style>
-                    <class name="destructive-action" />
-                    <class name="image-button" />
+                    <class name="user-logout-btn" />
                 </style>
             </object>
         </child>

@@ -9,7 +9,7 @@ use gettextrs::gettext;
 use gio::Settings;
 use glib::{ParamSpec, SendWeakRef, Value, clone, closure_local};
 use gtk::{CompositeTemplate, gdk, gio, glib, prelude::*, subclass::prelude::*, *};
-use ncm_api::SongInfo;
+use ncm_api::{SongInfo, SongList};
 use once_cell::sync::{Lazy, OnceCell};
 use std::{
     cell::{Cell, RefCell},
@@ -103,6 +103,15 @@ impl PlayListLyricsPage {
         imp.ambient_picture.set_opacity(opacity);
     }
 
+    pub fn set_playing(&self, is_playing: bool) {
+        let cover_box = self.imp().big_cover_box.get();
+        if is_playing {
+            cover_box.remove_css_class("paused");
+        } else {
+            cover_box.add_css_class("paused");
+        }
+    }
+
     pub fn set_sender(&self, sender_: Sender<Action>) {
         let sender = sender_.clone();
         self.imp().sender.set(sender).unwrap();
@@ -185,6 +194,7 @@ impl PlayListLyricsPage {
         if si.id == 0 {
             return;
         }
+        imp.current_song.replace(Some(si.clone()));
         let meta = if si.album.is_empty() {
             si.singer.clone()
         } else {
@@ -504,6 +514,8 @@ mod imp {
         #[template_child]
         pub songs_list: TemplateChild<SongListView>,
         #[template_child]
+        pub big_cover_box: TemplateChild<Box>,
+        #[template_child]
         pub big_cover_image: TemplateChild<Image>,
         #[template_child]
         pub big_title_label: TemplateChild<Label>,
@@ -527,6 +539,7 @@ mod imp {
         pub(crate) scrolled: Arc<Mutex<usize>>,
         pub(crate) scroll_anim_gen: Rc<Cell<u64>>,
         pub playlist: Rc<RefCell<Vec<SongInfo>>>,
+        pub current_song: RefCell<Option<SongInfo>>,
         pub sender: OnceCell<Sender<Action>>,
         pub settings: OnceCell<Settings>,
         pub(crate) lyric_groups: RefCell<Vec<LyricGroup>>,
@@ -568,6 +581,27 @@ mod imp {
                     let _ = sender.send_blocking(Action::AddToast(gettext(
                         "Current song is not in this list",
                     )));
+                }
+            }
+        }
+
+        #[template_callback]
+        fn cover_clicked_cb(&self) {
+            let Some(sender) = self.sender.get() else {
+                return;
+            };
+            if let Some(si) = self.current_song.borrow().clone() {
+                if si.album_id != 0 {
+                    let songlist = SongList {
+                        id: si.album_id,
+                        name: si.album,
+                        cover_img_url: si.pic_url,
+                        author: String::new(),
+                        special_type: 0,
+                    };
+                    let _ = sender.send_blocking(Action::ToAlbumPage(songlist));
+                } else {
+                    let _ = sender.send_blocking(Action::AddToast(gettext("Album not found!")));
                 }
             }
         }
