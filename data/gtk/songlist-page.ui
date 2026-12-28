@@ -319,6 +319,33 @@
                                                             </object>
                                                         </child>
                                                         <child>
+                                                            <object class="GtkButton" id="rename_button">
+                                                                <property name="visible">False</property>
+                                                                <property name="halign">start</property>
+                                                                <property name="valign">center</property>
+                                                                <property name="icon-name">document-edit-symbolic</property>
+                                                                <signal name="clicked" handler="rename_button_clicked_cb" swapped="true" />
+                                                                <property name="tooltip-text" translatable="yes">Rename playlist</property>
+                                                                <style>
+                                                                    <class name="hero-secondary-btn" />
+                                                                </style>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="GtkButton" id="delete_button">
+                                                                <property name="visible">False</property>
+                                                                <property name="halign">start</property>
+                                                                <property name="valign">center</property>
+                                                                <property name="icon-name">user-trash-symbolic</property>
+                                                                <signal name="clicked" handler="delete_button_clicked_cb" swapped="true" />
+                                                                <property name="tooltip-text" translatable="yes">Delete playlist</property>
+                                                                <style>
+                                                                    <class name="hero-secondary-btn" />
+                                                                    <class name="hero-danger-btn" />
+                                                                </style>
+                                                            </object>
+                                                        </child>
+                                                        <child>
                                                             <object class="GtkSearchEntry" id="search_entry">
                                                                 <property name="halign">end</property>
                                                                 <property name="valign">center</property>

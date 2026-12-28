@@ -150,12 +150,58 @@ impl SonglistPage {
         self.set_property("like", false);
 
         imp.base_num_text.borrow_mut().clear();
+        imp.favs_count.set(0);
+        imp.owned_editable.set(false);
+        imp.rename_button.set_visible(false);
+        imp.delete_button.set_visible(false);
+        imp.songs_list.set_custom_remove(false, None);
+        imp.songs_list.set_property("no-act-remove", true);
         imp.search_entry.set_text("");
         imp.songs_list.set_filter_text("");
         imp.songs_list.clear_list();
         self.refresh_background();
         // 页面创建时为加载态，列表填充完成后由 init_songlist 关闭
         self.set_property("loading", true);
+    }
+
+    /// 标记当前页面为用户自建可管理歌单（非「我喜欢的音乐」），开启重命名、删除歌单与单曲移除能力。
+    pub fn set_owned_editable(&self, owned: bool) {
+        let imp = self.imp();
+        imp.owned_editable.set(owned);
+        imp.rename_button.set_visible(owned);
+        imp.delete_button.set_visible(owned);
+        if owned {
+            // 自建歌单无需显示“收藏他人歌单”红心按钮
+            imp.like_button.set_visible(false);
+            let remove_tip = gettext("Remove from playlist");
+            imp.songs_list.set_custom_remove(true, Some(&remove_tip));
+            imp.songs_list.set_property("no-act-remove", false);
+        } else {
+            imp.songs_list.set_custom_remove(false, None);
+            imp.songs_list.set_property("no-act-remove", true);
+        }
+    }
+
+    pub fn update_title_after_rename(&self, new_name: &str) {
+        let imp = self.imp();
+        imp.title_label.set_label(new_name);
+        if let Some(sl) = imp.songlist.borrow_mut().as_mut() {
+            sl.name = new_name.to_string();
+        }
+    }
+
+    pub fn on_song_removed(&self, song_id: u64) {
+        let imp = self.imp();
+        if let Some(new_total) = imp.songs_list.remove_song_by_id(song_id) {
+            let favs = imp.favs_count.get();
+            let base = format!(
+                "{} · {}",
+                gettext_f("{num} songs", &[("num", &new_total.to_string())]),
+                gettext_f("{num} favs", &[("num", &favs.to_string())])
+            );
+            imp.base_num_text.replace(base);
+            self.apply_filter();
+        }
     }
 
     pub fn init_songlist(&self, detail: &SongListDetail, likes: &[bool]) {
@@ -183,8 +229,13 @@ impl SonglistPage {
             }
             SongListDetail::PlayList(pl_detail, dy) => {
                 self.set_property("like", dy.subscribed);
+                imp.favs_count.set(dy.booked_count);
                 imp.songs_list.set_property("no-act-album", false);
-                imp.songs_list.set_property("no-act-remove", true);
+                let owned = imp.owned_editable.get();
+                imp.songs_list.set_property("no-act-remove", !owned);
+                if owned {
+                    imp.like_button.set_visible(false);
+                }
                 imp.page_type.replace(Some(DiscoverSubPage::SongList));
 
                 if pl_detail.create_time > 0 {
@@ -402,6 +453,10 @@ mod imp {
         pub play_button: TemplateChild<Button>,
         #[template_child(id = "like_button")]
         pub like_button: TemplateChild<Button>,
+        #[template_child(id = "rename_button")]
+        pub rename_button: TemplateChild<Button>,
+        #[template_child(id = "delete_button")]
+        pub delete_button: TemplateChild<Button>,
 
         #[template_child(id = "songs_list")]
         pub songs_list: TemplateChild<SongListView>,
@@ -425,6 +480,8 @@ mod imp {
         pub settings: OnceCell<Settings>,
 
         pub subscribed: Cell<bool>,
+        pub owned_editable: Cell<bool>,
+        pub favs_count: Cell<u64>,
         like: Cell<bool>,
         loading: Cell<bool>,
 
@@ -509,6 +566,45 @@ mod imp {
         }
 
         #[template_callback]
+        fn rename_button_clicked_cb(&self) {
+            let Some(songlist) = self.songlist.borrow().clone() else {
+                return;
+            };
+            let Some(window) = self
+                .obj()
+                .root()
+                .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+            else {
+                return;
+            };
+            let page_weak = self.obj().downgrade();
+            window.show_rename_playlist_dialog(
+                songlist.id,
+                songlist.name,
+                Rc::new(move |new_name| {
+                    if let Some(page) = page_weak.upgrade() {
+                        page.update_title_after_rename(&new_name);
+                    }
+                }),
+            );
+        }
+
+        #[template_callback]
+        fn delete_button_clicked_cb(&self) {
+            let Some(songlist) = self.songlist.borrow().clone() else {
+                return;
+            };
+            let Some(window) = self
+                .obj()
+                .root()
+                .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+            else {
+                return;
+            };
+            window.show_delete_playlist_dialog(songlist.id, songlist.name);
+        }
+
+        #[template_callback]
         fn like_button_clicked_cb(&self) {
             let page_type = &*self.page_type.borrow();
             if let Some(pt) = page_type {
@@ -545,6 +641,38 @@ mod imp {
             ensure_songlist_css();
             let obj = self.obj();
             self.songs_list.set_property("play-from-list", true);
+            self.songs_list.connect_remove_requested(clone!(
+                #[weak(rename_to = page)]
+                obj,
+                move |row| {
+                    let imp = page.imp();
+                    if !imp.owned_editable.get() {
+                        return;
+                    }
+                    let Some(playlist_id) = imp.songlist.borrow().as_ref().map(|s| s.id) else {
+                        return;
+                    };
+                    let Some(si) = row.get_song_info() else {
+                        return;
+                    };
+                    let Some(sender) = imp.sender.get() else {
+                        return;
+                    };
+                    let song_id = si.id;
+                    let page_weak = SendWeakRef::from(page.downgrade());
+                    let _ = sender.send_blocking(Action::RemoveSongFromUserPlaylist(
+                        playlist_id,
+                        si,
+                        Arc::new(move |ok| {
+                            if ok {
+                                if let Some(p) = page_weak.upgrade() {
+                                    p.on_song_removed(song_id);
+                                }
+                            }
+                        }),
+                    ));
+                }
+            ));
 
             let settings = Settings::new(crate::APP_ID);
             settings.connect_changed(

@@ -79,6 +79,7 @@ mod imp {
         pub my_page: TemplateChild<MyPage>,
 
         pub playlist_lyrics_page: OnceCell<PlayListLyricsPage>,
+        pub my_songlist_page: RefCell<Option<glib::WeakRef<SearchSongListPage>>>,
 
         pub user_menus: OnceCell<UserMenus>,
         pub popover_menu: OnceCell<PopoverMenu>,
@@ -937,6 +938,341 @@ impl NeteaseCloudMusicGtk4Window {
         }
         None
     }
+    pub fn register_my_songlist_page(&self, page: &SearchSongListPage) {
+        self.imp()
+            .my_songlist_page
+            .replace(Some(page.downgrade()));
+    }
+
+    pub fn get_my_songlist_page(&self) -> Option<SearchSongListPage> {
+        self.imp()
+            .my_songlist_page
+            .borrow()
+            .as_ref()
+            .and_then(|w| w.upgrade())
+    }
+
+    pub fn update_top_page_title(&self, title: &str) {
+        let imp = self.imp();
+        if let Some(stack) = imp.page_stack.get() {
+            if stack.len() > 1 {
+                let top_page = stack.top_page();
+                top_page.set_title(title);
+                self.page_set_info(title);
+            }
+        }
+    }
+
+    pub fn show_create_playlist_dialog(
+        &self,
+        auto_add_song: Option<SongInfo>,
+        on_created: Option<std::rc::Rc<dyn Fn(crate::ncmapi::UserPlaylistBrief)>>,
+    ) {
+        use adw::prelude::*;
+
+        let Some(sender) = self.imp().sender.get().cloned() else {
+            return;
+        };
+
+        let dialog = adw::Dialog::builder()
+            .title(gettext("New Playlist"))
+            .content_width(380)
+            .build();
+
+        let toolbar_view = adw::ToolbarView::new();
+        let header = adw::HeaderBar::new();
+        toolbar_view.add_top_bar(&header);
+
+        let content_box = gtk::Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(16)
+            .margin_top(8)
+            .margin_bottom(18)
+            .margin_start(16)
+            .margin_end(16)
+            .build();
+
+        let form_list = ListBox::builder()
+            .selection_mode(SelectionMode::None)
+            .build();
+        form_list.add_css_class("boxed-list");
+
+        let name_row = adw::EntryRow::builder()
+            .title(gettext("Playlist name"))
+            .build();
+        let private_row = adw::SwitchRow::builder()
+            .title(gettext("Private playlist"))
+            .subtitle(gettext("Only visible to you"))
+            .build();
+        form_list.append(&name_row);
+        form_list.append(&private_row);
+        content_box.append(&form_list);
+
+        if let Some(ref song) = auto_add_song {
+            let note = Label::builder()
+                .label(crate::utils::gettext_f(
+                    "Will also add [{name}] after creation",
+                    &[("name", &song.name)],
+                ))
+                .xalign(0.0)
+                .ellipsize(pango::EllipsizeMode::End)
+                .build();
+            note.add_css_class("playlist-picker-section-hint");
+            content_box.append(&note);
+        }
+
+        let btn_box = gtk::Box::builder()
+            .orientation(Orientation::Horizontal)
+            .spacing(10)
+            .halign(Align::End)
+            .margin_top(4)
+            .build();
+
+        let cancel_btn = Button::builder()
+            .label(gettext("Cancel"))
+            .build();
+        cancel_btn.add_css_class("pill");
+
+        let create_btn = Button::builder()
+            .label(gettext("Create"))
+            .sensitive(false)
+            .build();
+        create_btn.add_css_class("hero-play-btn");
+
+        btn_box.append(&cancel_btn);
+        btn_box.append(&create_btn);
+        content_box.append(&btn_box);
+
+        toolbar_view.set_content(Some(&content_box));
+        dialog.set_child(Some(&toolbar_view));
+
+        let create_btn_sync = create_btn.clone();
+        name_row.connect_changed(move |row| {
+            create_btn_sync.set_sensitive(!row.text().trim().is_empty());
+        });
+
+        let dlg_cancel = dialog.downgrade();
+        cancel_btn.connect_clicked(move |_| {
+            if let Some(d) = dlg_cancel.upgrade() {
+                d.close();
+            }
+        });
+
+        let submit: std::rc::Rc<dyn Fn()> = {
+            let name_row = name_row.clone();
+            let private_row = private_row.clone();
+            let create_btn = create_btn.clone();
+            let sender = sender.clone();
+            let dialog_weak = glib::SendWeakRef::from(dialog.downgrade());
+            let auto_add = auto_add_song.clone();
+            let on_created = on_created.clone();
+            std::rc::Rc::new(move || {
+                let name = name_row.text().trim().to_string();
+                if name.is_empty() || !create_btn.is_sensitive() {
+                    return;
+                }
+                create_btn.set_sensitive(false);
+                let is_private = private_row.is_active();
+                let btn_weak = glib::SendWeakRef::from(create_btn.downgrade());
+                let dlg_weak = dialog_weak.clone();
+                let on_created_inner = on_created.clone();
+                let (tx, rx) = async_channel::bounded::<Option<crate::ncmapi::UserPlaylistBrief>>(1);
+                glib::MainContext::default().spawn_local(async move {
+                    if let Ok(res) = rx.recv().await {
+                        if let Some(brief) = res {
+                            if let Some(cb) = on_created_inner {
+                                cb(brief);
+                            }
+                            if let Some(d) = dlg_weak.upgrade() {
+                                d.close();
+                            }
+                        } else if let Some(btn) = btn_weak.upgrade() {
+                            btn.set_sensitive(true);
+                        }
+                    }
+                });
+                let _ = sender.send_blocking(Action::CreatePlaylist(
+                    name,
+                    is_private,
+                    auto_add.clone(),
+                    Arc::new(move |res| {
+                        let _ = tx.send_blocking(res);
+                    }),
+                ));
+            })
+        };
+
+        let submit_btn = submit.clone();
+        create_btn.connect_clicked(move |_| submit_btn());
+        let submit_enter = submit.clone();
+        name_row.connect_entry_activated(move |_| submit_enter());
+
+        dialog.present(Some(self));
+        name_row.grab_focus();
+    }
+
+    pub fn show_rename_playlist_dialog(
+        &self,
+        playlist_id: u64,
+        current_name: String,
+        on_renamed: std::rc::Rc<dyn Fn(String)>,
+    ) {
+        use adw::prelude::*;
+
+        let Some(sender) = self.imp().sender.get().cloned() else {
+            return;
+        };
+
+        let dialog = adw::Dialog::builder()
+            .title(gettext("Rename playlist"))
+            .content_width(380)
+            .build();
+
+        let toolbar_view = adw::ToolbarView::new();
+        let header = adw::HeaderBar::new();
+        toolbar_view.add_top_bar(&header);
+
+        let content_box = gtk::Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(16)
+            .margin_top(8)
+            .margin_bottom(18)
+            .margin_start(16)
+            .margin_end(16)
+            .build();
+
+        let form_list = ListBox::builder()
+            .selection_mode(SelectionMode::None)
+            .build();
+        form_list.add_css_class("boxed-list");
+
+        let name_row = adw::EntryRow::builder()
+            .title(gettext("Playlist name"))
+            .text(&current_name)
+            .build();
+        form_list.append(&name_row);
+        content_box.append(&form_list);
+
+        let btn_box = gtk::Box::builder()
+            .orientation(Orientation::Horizontal)
+            .spacing(10)
+            .halign(Align::End)
+            .margin_top(4)
+            .build();
+
+        let cancel_btn = Button::builder()
+            .label(gettext("Cancel"))
+            .build();
+        cancel_btn.add_css_class("pill");
+
+        let save_btn = Button::builder()
+            .label(gettext("Save"))
+            .sensitive(false)
+            .build();
+        save_btn.add_css_class("hero-play-btn");
+
+        btn_box.append(&cancel_btn);
+        btn_box.append(&save_btn);
+        content_box.append(&btn_box);
+
+        toolbar_view.set_content(Some(&content_box));
+        dialog.set_child(Some(&toolbar_view));
+
+        let orig_name = current_name.clone();
+        let save_btn_sync = save_btn.clone();
+        name_row.connect_changed(move |row| {
+            let t = row.text();
+            let trimmed = t.trim();
+            save_btn_sync.set_sensitive(!trimmed.is_empty() && trimmed != orig_name.trim());
+        });
+
+        let dlg_cancel = dialog.downgrade();
+        cancel_btn.connect_clicked(move |_| {
+            if let Some(d) = dlg_cancel.upgrade() {
+                d.close();
+            }
+        });
+
+        let submit: std::rc::Rc<dyn Fn()> = {
+            let name_row = name_row.clone();
+            let save_btn = save_btn.clone();
+            let sender = sender.clone();
+            let dialog_weak = glib::SendWeakRef::from(dialog.downgrade());
+            let on_renamed = on_renamed.clone();
+            std::rc::Rc::new(move || {
+                let new_name = name_row.text().trim().to_string();
+                if new_name.is_empty() || !save_btn.is_sensitive() {
+                    return;
+                }
+                save_btn.set_sensitive(false);
+                let btn_weak = glib::SendWeakRef::from(save_btn.downgrade());
+                let dlg_weak = dialog_weak.clone();
+                let on_renamed_inner = on_renamed.clone();
+                let name_cb = new_name.clone();
+                let (tx, rx) = async_channel::bounded::<bool>(1);
+                glib::MainContext::default().spawn_local(async move {
+                    if let Ok(ok) = rx.recv().await {
+                        if ok {
+                            on_renamed_inner(name_cb);
+                            if let Some(d) = dlg_weak.upgrade() {
+                                d.close();
+                            }
+                        } else if let Some(btn) = btn_weak.upgrade() {
+                            btn.set_sensitive(true);
+                        }
+                    }
+                });
+                let _ = sender.send_blocking(Action::RenamePlaylist(
+                    playlist_id,
+                    new_name,
+                    Arc::new(move |ok| {
+                        let _ = tx.send_blocking(ok);
+                    }),
+                ));
+            })
+        };
+
+        let submit_btn = submit.clone();
+        save_btn.connect_clicked(move |_| submit_btn());
+        let submit_enter = submit.clone();
+        name_row.connect_entry_activated(move |_| submit_enter());
+
+        dialog.present(Some(self));
+        name_row.grab_focus();
+    }
+
+    pub fn show_delete_playlist_dialog(&self, playlist_id: u64, playlist_name: String) {
+        use adw::prelude::*;
+
+        let Some(sender) = self.imp().sender.get().cloned() else {
+            return;
+        };
+
+        let heading = gettext("Delete playlist?");
+        let body = crate::utils::gettext_f(
+            "Playlist [{name}] will be permanently deleted.",
+            &[("name", &playlist_name)],
+        );
+        let alert = adw::AlertDialog::new(Some(&heading), Some(&body));
+        alert.add_responses(&[
+            ("cancel", &gettext("Cancel")),
+            ("delete", &gettext("Delete")),
+        ]);
+        alert.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        alert.set_default_response(Some("cancel"));
+        alert.set_close_response("cancel");
+
+        alert.connect_response(None, move |_dlg, response| {
+            if response == "delete" {
+                let _ = sender.send_blocking(Action::DeletePlaylist(
+                    playlist_id,
+                    playlist_name.clone(),
+                ));
+            }
+        });
+        alert.present(Some(self));
+    }
+
     pub fn show_add_to_playlist_dialog(&self, song: SongInfo) {
         use adw::prelude::*;
 
@@ -946,8 +1282,8 @@ impl NeteaseCloudMusicGtk4Window {
 
         let dialog = adw::Dialog::builder()
             .title(gettext("Add to Playlist"))
-            .content_width(380)
-            .content_height(460)
+            .content_width(420)
+            .content_height(480)
             .build();
 
         let toolbar_view = adw::ToolbarView::new();
@@ -956,18 +1292,25 @@ impl NeteaseCloudMusicGtk4Window {
         let refresh_btn = Button::builder()
             .icon_name("view-refresh-symbolic")
             .tooltip_text(gettext("Refresh playlists"))
+            .focusable(false)
             .build();
         refresh_btn.add_css_class("flat");
         header.pack_start(&refresh_btn);
+
+        let new_pl_btn = Button::builder()
+            .icon_name("list-add-symbolic")
+            .tooltip_text(gettext("Create new playlist"))
+            .focusable(false)
+            .build();
+        new_pl_btn.add_css_class("flat");
+        header.pack_start(&new_pl_btn);
         toolbar_view.add_top_bar(&header);
 
         let content_box = gtk::Box::builder()
             .orientation(Orientation::Vertical)
-            .spacing(12)
+            .spacing(10)
             .margin_top(6)
-            .margin_bottom(16)
-            .margin_start(16)
-            .margin_end(16)
+            .margin_bottom(12)
             .hexpand(true)
             .vexpand(true)
             .build();
@@ -976,6 +1319,8 @@ impl NeteaseCloudMusicGtk4Window {
         let song_bar = gtk::Box::builder()
             .orientation(Orientation::Horizontal)
             .spacing(10)
+            .margin_start(16)
+            .margin_end(16)
             .valign(Align::Center)
             .build();
         song_bar.add_css_class("playlist-picker-song-bar");
@@ -1030,6 +1375,16 @@ impl NeteaseCloudMusicGtk4Window {
         song_bar.append(&song_meta);
         content_box.append(&song_bar);
 
+        let hint_lbl = Label::builder()
+            .label(gettext("Choose a playlist to add to"))
+            .xalign(0.0)
+            .margin_start(20)
+            .margin_end(16)
+            .margin_top(2)
+            .build();
+        hint_lbl.add_css_class("playlist-picker-section-hint");
+        content_box.append(&hint_lbl);
+
         let overlay = Overlay::builder().hexpand(true).vexpand(true).build();
         let scroll = ScrolledWindow::builder()
             .hexpand(true)
@@ -1041,6 +1396,10 @@ impl NeteaseCloudMusicGtk4Window {
         let list_box = ListBox::builder()
             .selection_mode(SelectionMode::None)
             .valign(Align::Start)
+            .margin_start(16)
+            .margin_end(16)
+            .margin_top(2)
+            .margin_bottom(8)
             .build();
         list_box.add_css_class("boxed-list");
         scroll.set_child(Some(&list_box));
@@ -1115,8 +1474,13 @@ impl NeteaseCloudMusicGtk4Window {
                                     "{num} songs",
                                     &[("num", &pl.track_count.to_string())],
                                 ))
+                                .tooltip_text(crate::utils::gettext_f(
+                                    "Add to [{name}]",
+                                    &[("name", &pl.name)],
+                                ))
                                 .activatable(true)
                                 .build();
+                            row.add_css_class("playlist-picker-row");
 
                             let cover_box = gtk::Box::builder()
                                 .width_request(36)
@@ -1156,12 +1520,23 @@ impl NeteaseCloudMusicGtk4Window {
                             cover_box.append(&img);
                             row.add_prefix(&cover_box);
 
+                            let add_pill = gtk::Box::builder()
+                                .orientation(Orientation::Horizontal)
+                                .spacing(4)
+                                .valign(Align::Center)
+                                .build();
+                            add_pill.add_css_class("playlist-picker-add-pill");
                             let add_icon = Image::builder()
                                 .icon_name("list-add-symbolic")
-                                .pixel_size(14)
-                                .opacity(0.65)
+                                .pixel_size(12)
                                 .build();
-                            row.add_suffix(&add_icon);
+                            let add_lbl = Label::builder()
+                                .label(gettext("Add"))
+                                .single_line_mode(true)
+                                .build();
+                            add_pill.append(&add_icon);
+                            add_pill.append(&add_lbl);
+                            row.add_suffix(&add_pill);
 
                             let pl_id = pl.id;
                             let pl_name = pl.name.clone();
@@ -1190,6 +1565,18 @@ impl NeteaseCloudMusicGtk4Window {
         let populate_refresh = populate.clone();
         refresh_btn.connect_clicked(move |_| {
             populate_refresh(true);
+        });
+
+        let win_weak = self.downgrade();
+        let song_for_new = song.clone();
+        let dlg_for_new = dialog.downgrade();
+        new_pl_btn.connect_clicked(move |_| {
+            if let Some(win) = win_weak.upgrade() {
+                if let Some(d) = dlg_for_new.upgrade() {
+                    d.close();
+                }
+                win.show_create_playlist_dialog(Some(song_for_new.clone()), None);
+            }
         });
 
         dialog.present(Some(self));

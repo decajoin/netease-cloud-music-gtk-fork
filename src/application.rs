@@ -181,6 +181,16 @@ pub enum Action {
     ShowAddToPlaylist(SongInfo),
     FetchUserCreatedPlaylists(bool, ActionCallback<Option<Vec<UserPlaylistBrief>>>),
     AddSongToPlaylist(u64, String, u64, SongInfo),
+    RemoveSongFromUserPlaylist(u64, SongInfo, ActionCallback<bool>),
+    CreatePlaylist(
+        String,
+        bool,
+        Option<SongInfo>,
+        ActionCallback<Option<UserPlaylistBrief>>,
+    ),
+    RenamePlaylist(u64, String, ActionCallback<bool>),
+    DeletePlaylist(u64, String),
+    RefreshMySonglistPage,
     RemoveFromPlayList(SongInfo),
 
     // page routing
@@ -933,8 +943,41 @@ impl NeteaseCloudMusicGtk4Application {
                 let page = page.downgrade();
 
                 let sender = imp.sender.clone();
+                let uid = window.get_uid();
                 MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
                     let detal_dynamic_as = ncmapi.client.songlist_detail_dynamic(songlist.id);
+                    // 判断是否为用户自建可管理歌单（排除 special_type == 5 的「我喜欢的音乐」）
+                    let owned_editable = if uid > 0 && songlist.special_type != 5 {
+                        let cached = {
+                            CREATED_PLAYLISTS_CACHE
+                                .lock()
+                                .unwrap()
+                                .as_ref()
+                                .filter(|(cached_uid, _)| *cached_uid == uid)
+                                .map(|(_, pls)| {
+                                    pls.iter()
+                                        .any(|p| p.id == songlist.id && p.special_type != 5)
+                                })
+                        };
+                        match cached {
+                            Some(v) => v,
+                            None => match ncmapi.user_created_playlists(uid).await {
+                                Ok(pls) => {
+                                    let is_own = pls
+                                        .iter()
+                                        .any(|p| p.id == songlist.id && p.special_type != 5);
+                                    *CREATED_PLAYLISTS_CACHE.lock().unwrap() = Some((uid, pls));
+                                    is_own
+                                }
+                                Err(_) => false,
+                            },
+                        }
+                    } else {
+                        false
+                    };
+                    if let Some(page) = page.upgrade() {
+                        page.set_owned_editable(owned_editable);
+                    }
                     match ncmapi.client.song_list_detail(songlist.id).await {
                         Ok(detail) => {
                             debug!("获取歌单详情: {:?}", detail);
@@ -1716,6 +1759,7 @@ impl NeteaseCloudMusicGtk4Application {
             Action::ToMyPageSonglist => {
                 let title = gettext("Favorite Song List");
                 let page = window.init_search_songlist_page(&title, SearchType::LikeSongList);
+                window.register_my_songlist_page(&page);
                 window.page_new(&page, &title, "ToMyPageSonglist");
                 let page = page.downgrade();
 
@@ -1733,6 +1777,35 @@ impl NeteaseCloudMusicGtk4Application {
                         }
                     }
                 });
+            }
+            Action::RefreshMySonglistPage => {
+                if let Some(page) = window.get_my_songlist_page() {
+                    let title = gettext("Favorite Song List");
+                    page.init_page(&title, SearchType::LikeSongList);
+                    let page = page.downgrade();
+                    MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                        let res = window
+                            .action_search(
+                                ncmapi,
+                                String::new(),
+                                SearchType::LikeSongList,
+                                0,
+                                1001,
+                            )
+                            .await;
+                        if let Some(page) = page.upgrade() {
+                            if let Some(SearchResult::SongLists(sls)) = res {
+                                let rest: Vec<_> = sls
+                                    .into_iter()
+                                    .filter(|sl| sl.special_type != 5)
+                                    .collect();
+                                page.update_songlist(&rest);
+                            } else {
+                                page.set_property("loading", false);
+                            }
+                        }
+                    });
+                }
             }
             Action::InitMyPage => {
                 window.switch_my_page_to_login();
@@ -1881,6 +1954,9 @@ impl NeteaseCloudMusicGtk4Application {
                                 .await;
                         }
                         Ok(PlaylistTrackOpResult::AlreadyExists) => {
+                            if special_type == 5 {
+                                window.set_like_song(song.id, true);
+                            }
                             let _ = sender
                                 .send(Action::AddToast(gettext_f(
                                     "Already in [{name}]",
@@ -1897,6 +1973,155 @@ impl NeteaseCloudMusicGtk4Application {
                                 .send(Action::AddToast(gettext(
                                     "Failed to add song to playlist",
                                 )))
+                                .await;
+                        }
+                    }
+                });
+            }
+            Action::RemoveSongFromUserPlaylist(playlist_id, song, callback) => {
+                let sender = imp.sender.clone();
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    match ncmapi.playlist_remove_tracks(playlist_id, &[song.id]).await {
+                        Ok(_) => {
+                            if let Some((_, pls)) =
+                                CREATED_PLAYLISTS_CACHE.lock().unwrap().as_mut()
+                            {
+                                if let Some(pl) = pls.iter_mut().find(|p| p.id == playlist_id) {
+                                    pl.track_count = pl.track_count.saturating_sub(1);
+                                }
+                            }
+                            callback(true);
+                            let _ = sender
+                                .send(Action::AddToast(gettext_f(
+                                    "Removed [{name}] from playlist",
+                                    &[("name", &song.name)],
+                                )))
+                                .await;
+                        }
+                        Err(err) => {
+                            error!(
+                                "从歌单移除歌曲失败 (pid={}, song_id={}): {:?}",
+                                playlist_id, song.id, err
+                            );
+                            callback(false);
+                            let _ = sender
+                                .send(Action::AddToast(gettext(
+                                    "Failed to remove song from playlist",
+                                )))
+                                .await;
+                        }
+                    }
+                });
+            }
+            Action::CreatePlaylist(name, is_private, auto_add_song, callback) => {
+                let sender = imp.sender.clone();
+                let uid = window.get_uid();
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    match ncmapi.playlist_create(&name, is_private).await {
+                        Ok(mut brief) => {
+                            let mut added_song = false;
+                            if let Some(ref song) = auto_add_song {
+                                if ncmapi
+                                    .playlist_add_tracks(brief.id, &[song.id])
+                                    .await
+                                    .is_ok()
+                                {
+                                    brief.track_count = brief.track_count.saturating_add(1);
+                                    added_song = true;
+                                }
+                            }
+                            {
+                                let mut cache = CREATED_PLAYLISTS_CACHE.lock().unwrap();
+                                if let Some((cached_uid, pls)) = cache.as_mut() {
+                                    if *cached_uid == uid {
+                                        let insert_pos = pls
+                                            .iter()
+                                            .position(|p| p.special_type != 5)
+                                            .unwrap_or(pls.len());
+                                        pls.insert(insert_pos, brief.clone());
+                                    }
+                                }
+                            }
+                            let _ = sender.send(Action::RefreshMySonglistPage).await;
+                            let toast = if added_song {
+                                gettext_f(
+                                    "Created [{name}] and added song",
+                                    &[("name", &brief.name)],
+                                )
+                            } else {
+                                gettext_f(
+                                    "Created playlist [{name}]",
+                                    &[("name", &brief.name)],
+                                )
+                            };
+                            let _ = sender.send(Action::AddToast(toast)).await;
+                            callback(Some(brief));
+                        }
+                        Err(err) => {
+                            error!("新建歌单失败 (name={}): {:?}", name, err);
+                            let _ = sender
+                                .send(Action::AddToast(gettext("Failed to create playlist")))
+                                .await;
+                            callback(None);
+                        }
+                    }
+                });
+            }
+            Action::RenamePlaylist(playlist_id, new_name, callback) => {
+                let sender = imp.sender.clone();
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    match ncmapi.playlist_rename(playlist_id, &new_name).await {
+                        Ok(()) => {
+                            if let Some((_, pls)) =
+                                CREATED_PLAYLISTS_CACHE.lock().unwrap().as_mut()
+                            {
+                                if let Some(pl) = pls.iter_mut().find(|p| p.id == playlist_id) {
+                                    pl.name = new_name.clone();
+                                }
+                            }
+                            window.update_top_page_title(&new_name);
+                            let _ = sender.send(Action::RefreshMySonglistPage).await;
+                            let _ = sender
+                                .send(Action::AddToast(gettext_f(
+                                    "Renamed playlist to [{name}]",
+                                    &[("name", &new_name)],
+                                )))
+                                .await;
+                            callback(true);
+                        }
+                        Err(err) => {
+                            error!("重命名歌单失败 (pid={}): {:?}", playlist_id, err);
+                            let _ = sender
+                                .send(Action::AddToast(gettext("Failed to rename playlist")))
+                                .await;
+                            callback(false);
+                        }
+                    }
+                });
+            }
+            Action::DeletePlaylist(playlist_id, playlist_name) => {
+                let sender = imp.sender.clone();
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    match ncmapi.playlist_delete(playlist_id).await {
+                        Ok(()) => {
+                            if let Some((_, pls)) =
+                                CREATED_PLAYLISTS_CACHE.lock().unwrap().as_mut()
+                            {
+                                pls.retain(|p| p.id != playlist_id);
+                            }
+                            let _ = sender.send(Action::PageBack).await;
+                            let _ = sender.send(Action::RefreshMySonglistPage).await;
+                            let _ = sender
+                                .send(Action::AddToast(gettext_f(
+                                    "Deleted playlist [{name}]",
+                                    &[("name", &playlist_name)],
+                                )))
+                                .await;
+                        }
+                        Err(err) => {
+                            error!("删除歌单失败 (pid={}): {:?}", playlist_id, err);
+                            let _ = sender
+                                .send(Action::AddToast(gettext("Failed to delete playlist")))
                                 .await;
                         }
                     }

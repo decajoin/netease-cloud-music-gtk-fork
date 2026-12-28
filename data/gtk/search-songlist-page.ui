@@ -35,10 +35,41 @@
                                 <property name="label"></property>
                                 <property name="halign">start</property>
                                 <property name="valign">end</property>
+                                <property name="hexpand">true</property>
                                 <property name="margin-bottom">3</property>
                                 <style>
                                     <class name="hero-meta-label" />
                                 </style>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkButton" id="create_playlist_btn">
+                                <property name="visible">false</property>
+                                <property name="halign">end</property>
+                                <property name="valign">center</property>
+                                <signal name="clicked" handler="create_playlist_clicked_cb" swapped="true" />
+                                <property name="tooltip-text" translatable="yes">Create new playlist</property>
+                                <style>
+                                    <class name="hero-secondary-btn" />
+                                    <class name="playlist-create-btn" />
+                                </style>
+                                <child>
+                                    <object class="GtkBox">
+                                        <property name="orientation">horizontal</property>
+                                        <property name="spacing">6</property>
+                                        <child>
+                                            <object class="GtkImage">
+                                                <property name="icon-name">list-add-symbolic</property>
+                                                <property name="pixel-size">14</property>
+                                            </object>
+                                        </child>
+                                        <child>
+                                            <object class="GtkLabel">
+                                                <property name="label" translatable="yes">New Playlist</property>
+                                            </object>
+                                        </child>
+                                    </object>
+                                </child>
                             </object>
                         </child>
                     </object>

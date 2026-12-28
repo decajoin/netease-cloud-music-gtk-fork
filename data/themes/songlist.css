@@ -290,6 +290,18 @@ button.hero-secondary-btn.liked {
     border-color: alpha(#e5484d, 0.25);
 }
 
+button.hero-secondary-btn.hero-danger-btn:hover {
+    color: #e5484d;
+    background-color: alpha(#e5484d, 0.16);
+    border-color: alpha(#e5484d, 0.30);
+}
+
+button.playlist-create-btn {
+    padding: 5px 14px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
 entry.hero-search-entry {
     border-radius: 999px;
     min-height: 36px;
@@ -919,4 +931,28 @@ button.toggle.lyrics-segment-btn:checked:hover {
 .playlist-picker-cover {
     border-radius: 7px;
     background-color: alpha(@theme_fg_color, 0.08);
+}
+
+.playlist-picker-section-hint {
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0.56;
+}
+
+.playlist-picker-add-pill {
+    background-color: alpha(@theme_fg_color, 0.07);
+    border: 1px solid alpha(@theme_fg_color, 0.08);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0.78;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+row.playlist-picker-row:hover .playlist-picker-add-pill {
+    background-color: alpha(#e5484d, 0.16);
+    border-color: alpha(#e5484d, 0.32);
+    color: #e5484d;
+    opacity: 1.0;
 }

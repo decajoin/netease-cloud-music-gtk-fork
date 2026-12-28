@@ -942,6 +942,18 @@ msgstr "刷新歌单列表"
 msgid "No created playlists found"
 msgstr "暂未找到自建歌单"
 
+#: src/window.rs
+msgid "Choose a playlist to add to"
+msgstr "点击目标歌单即可加入"
+
+#: src/window.rs
+msgid "Add to [{name}]"
+msgstr "添加到 [{name}]"
+
+#: src/window.rs
+msgid "Add"
+msgstr "添加"
+
 #: src/application.rs
 msgid "Added to [{name}]"
 msgstr "已添加到 [{name}]"
@@ -953,6 +965,102 @@ msgstr "歌曲已在 [{name}] 中"
 #: src/application.rs
 msgid "Failed to add song to playlist"
 msgstr "添加到歌单失败"
+
+#: data/gtk/search-songlist-page.ui src/window.rs
+msgid "New Playlist"
+msgstr "新建歌单"
+
+#: data/gtk/search-songlist-page.ui src/window.rs
+msgid "Create new playlist"
+msgstr "新建自建歌单"
+
+#: src/window.rs
+msgid "Playlist name"
+msgstr "歌单名称"
+
+#: src/window.rs
+msgid "Private playlist"
+msgstr "设为隐私歌单"
+
+#: src/window.rs
+msgid "Only visible to you"
+msgstr "仅自己可见"
+
+#: src/window.rs
+msgid "Will also add [{name}] after creation"
+msgstr "创建后将自动把《{name}》加入此歌单"
+
+#: src/window.rs
+msgid "Cancel"
+msgstr "取消"
+
+#: src/window.rs
+msgid "Create"
+msgstr "创建"
+
+#: src/window.rs
+msgid "Save"
+msgstr "保存"
+
+#: data/gtk/songlist-page.ui src/window.rs
+msgid "Rename playlist"
+msgstr "重命名歌单"
+
+#: data/gtk/songlist-page.ui
+msgid "Delete playlist"
+msgstr "删除歌单"
+
+#: src/window.rs
+msgid "Delete playlist?"
+msgstr "确定删除该歌单？"
+
+#: src/window.rs
+msgid "Playlist [{name}] will be permanently deleted."
+msgstr "歌单 [{name}] 删除后将无法恢复。"
+
+#: src/window.rs
+msgid "Delete"
+msgstr "删除"
+
+#: src/gui/songlist_page.rs
+msgid "Remove from playlist"
+msgstr "从歌单中移除"
+
+#: src/application.rs
+msgid "Removed [{name}] from playlist"
+msgstr "已从歌单移除 [{name}]"
+
+#: src/application.rs
+msgid "Failed to remove song from playlist"
+msgstr "从歌单移除歌曲失败"
+
+#: src/application.rs
+msgid "Created [{name}] and added song"
+msgstr "已创建歌单 [{name}] 并加入歌曲"
+
+#: src/application.rs
+msgid "Created playlist [{name}]"
+msgstr "已创建歌单 [{name}]"
+
+#: src/application.rs
+msgid "Failed to create playlist"
+msgstr "新建歌单失败"
+
+#: src/application.rs
+msgid "Renamed playlist to [{name}]"
+msgstr "歌单已重命名为 [{name}]"
+
+#: src/application.rs
+msgid "Failed to rename playlist"
+msgstr "重命名歌单失败"
+
+#: src/application.rs
+msgid "Deleted playlist [{name}]"
+msgstr "已删除歌单 [{name}]"
+
+#: src/application.rs
+msgid "Failed to delete playlist"
+msgstr "删除歌单失败"
 
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

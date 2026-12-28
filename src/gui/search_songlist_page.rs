@@ -44,6 +44,8 @@ impl SearchSongListPage {
         imp.title_label.set_label(keyword);
         imp.num_label.set_label("");
         imp.empty_label.set_visible(false);
+        imp.create_playlist_btn
+            .set_visible(search_type == SearchType::LikeSongList);
 
         self.set_property("offset", 0i32);
         self.set_property("keyword", keyword);
@@ -104,6 +106,8 @@ mod imp {
         pub title_label: TemplateChild<Label>,
         #[template_child]
         pub num_label: TemplateChild<Label>,
+        #[template_child]
+        pub create_playlist_btn: TemplateChild<Button>,
         #[template_child(id = "songlist_grid")]
         pub songlist_grid: TemplateChild<gtk::GridView>,
         #[template_child]
@@ -208,6 +212,16 @@ mod imp {
 
 #[gtk::template_callbacks]
 impl SearchSongListPage {
+    #[template_callback]
+    fn create_playlist_clicked_cb(&self) {
+        if let Some(window) = self
+            .root()
+            .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+        {
+            window.show_create_playlist_dialog(None, None);
+        }
+    }
+
     #[template_callback]
     fn scrolled_edge_cb(&self, position: PositionType) {
         let offset = self.property::<i32>("offset");
