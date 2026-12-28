@@ -108,6 +108,10 @@ impl SonglistRow {
         self.imp().like_button.set_visible(visible);
     }
 
+    pub fn set_add_playlist_button_visible(&self, visible: bool) {
+        self.imp().add_to_playlist_button.set_visible(visible);
+    }
+
     pub fn set_album_button_visible(&self, visible: bool) {
         self.imp().album_button.set_visible(visible);
     }
@@ -277,6 +281,18 @@ impl SonglistRow {
     }
 
     #[template_callback]
+    fn add_to_playlist_button_clicked_cb(&self) {
+        let imp = self.imp();
+        let Some(sender) = imp.sender.get() else {
+            return;
+        };
+        let Some(si) = imp.song_info.borrow().clone() else {
+            return;
+        };
+        sender.send_blocking(Action::ShowAddToPlaylist(si)).unwrap();
+    }
+
+    #[template_callback]
     fn like_button_clicked_cb(&self) {
         let imp = self.imp();
         let Some(sender) = imp.sender.get() else {
@@ -422,6 +438,8 @@ mod imp {
         pub play_count_label: TemplateChild<Label>,
         #[template_child]
         pub play_next_button: TemplateChild<Button>,
+        #[template_child]
+        pub add_to_playlist_button: TemplateChild<Button>,
         #[template_child]
         pub like_button: TemplateChild<Button>,
         #[template_child]

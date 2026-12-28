@@ -41,6 +41,9 @@ pub type ActionCallback<Targ = ()> = Arc<dyn ActionCallbackTr<Targ>>;
 
 // uid -> 我喜欢的音乐歌单 id 缓存，避免每次点击心动模式都重新拉取歌单
 static FAVORITE_PLAYLIST_ID: Lazy<Mutex<Option<(u64, u64)>>> = Lazy::new(|| Mutex::new(None));
+// uid -> 用户自建歌单缓存，供「添加到歌单」弹窗秒开使用
+static CREATED_PLAYLISTS_CACHE: Lazy<Mutex<Option<(u64, Vec<UserPlaylistBrief>)>>> =
+    Lazy::new(|| Mutex::new(None));
 // 心动模式开启状态，true 表示已开启，再次点击则关闭
 pub(crate) static HEARTBEAT_ACTIVE: Lazy<Mutex<bool>> = Lazy::new(|| Mutex::new(false));
 // 私人 FM 开启状态，true 表示正在播放私人 FM（与心动模式互斥）
@@ -175,6 +178,9 @@ pub enum Action {
     ToPlayListLyricsPage(Vec<SongInfo>, SongInfo),
     UpdateLyrics(SongInfo, u64),
     FetchSongComments(u64, u32, ActionCallback<Option<SongCommentsPage>>),
+    ShowAddToPlaylist(SongInfo),
+    FetchUserCreatedPlaylists(bool, ActionCallback<Option<Vec<UserPlaylistBrief>>>),
+    AddSongToPlaylist(u64, String, u64, SongInfo),
     RemoveFromPlayList(SongInfo),
 
     // page routing
@@ -431,6 +437,8 @@ impl NeteaseCloudMusicGtk4Application {
                     ncmapi.client.logout().await;
 
                     s.imp().ncmapi.replace(None);
+                    *FAVORITE_PLAYLIST_ID.lock().unwrap() = None;
+                    *CREATED_PLAYLISTS_CACHE.lock().unwrap() = None;
                     NcmClient::clean_cookie_file();
 
                     window.logout();
@@ -1802,6 +1810,94 @@ impl NeteaseCloudMusicGtk4Application {
                         Err(err) => {
                             error!("获取歌曲评论失败 (song_id={}): {:?}", song_id, err);
                             callback(None);
+                        }
+                    }
+                });
+            }
+            Action::ShowAddToPlaylist(song) => {
+                if window.get_uid() == 0 {
+                    let _ = imp
+                        .sender
+                        .send_blocking(Action::AddToast(gettext("Please log in first!")));
+                } else {
+                    window.show_add_to_playlist_dialog(song);
+                }
+            }
+            Action::FetchUserCreatedPlaylists(force_refresh, callback) => {
+                let sender = imp.sender.clone();
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    let uid = window.get_uid();
+                    if uid == 0 {
+                        callback(None);
+                        return;
+                    }
+                    if !force_refresh {
+                        if let Some((cached_uid, pls)) =
+                            CREATED_PLAYLISTS_CACHE.lock().unwrap().as_ref()
+                        {
+                            if *cached_uid == uid {
+                                callback(Some(pls.clone()));
+                                return;
+                            }
+                        }
+                    }
+                    match ncmapi.user_created_playlists(uid).await {
+                        Ok(pls) => {
+                            *CREATED_PLAYLISTS_CACHE.lock().unwrap() = Some((uid, pls.clone()));
+                            callback(Some(pls));
+                        }
+                        Err(err) => {
+                            error!("获取用户自建歌单失败: {:?}", err);
+                            callback(None);
+                            let _ = sender
+                                .send(Action::AddToast(gettext(
+                                    "Request for interface failed, please try again!",
+                                )))
+                                .await;
+                        }
+                    }
+                });
+            }
+            Action::AddSongToPlaylist(playlist_id, playlist_name, special_type, song) => {
+                let sender = imp.sender.clone();
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    match ncmapi.playlist_add_tracks(playlist_id, &[song.id]).await {
+                        Ok(PlaylistTrackOpResult::Added) => {
+                            if let Some((_, pls)) =
+                                CREATED_PLAYLISTS_CACHE.lock().unwrap().as_mut()
+                            {
+                                if let Some(pl) = pls.iter_mut().find(|p| p.id == playlist_id) {
+                                    pl.track_count = pl.track_count.saturating_add(1);
+                                }
+                            }
+                            if special_type == 5 {
+                                window.set_like_song(song.id, true);
+                            }
+                            let _ = sender
+                                .send(Action::AddToast(gettext_f(
+                                    "Added to [{name}]",
+                                    &[("name", &playlist_name)],
+                                )))
+                                .await;
+                        }
+                        Ok(PlaylistTrackOpResult::AlreadyExists) => {
+                            let _ = sender
+                                .send(Action::AddToast(gettext_f(
+                                    "Already in [{name}]",
+                                    &[("name", &playlist_name)],
+                                )))
+                                .await;
+                        }
+                        Err(err) => {
+                            error!(
+                                "添加歌曲到歌单失败 (pid={}, song_id={}): {:?}",
+                                playlist_id, song.id, err
+                            );
+                            let _ = sender
+                                .send(Action::AddToast(gettext(
+                                    "Failed to add song to playlist",
+                                )))
+                                .await;
                         }
                     }
                 });

@@ -927,6 +927,265 @@ impl NeteaseCloudMusicGtk4Window {
         }
         None
     }
+    pub fn show_add_to_playlist_dialog(&self, song: SongInfo) {
+        use adw::prelude::*;
+
+        let Some(sender) = self.imp().sender.get().cloned() else {
+            return;
+        };
+
+        let dialog = adw::Dialog::builder()
+            .title(gettext("Add to Playlist"))
+            .content_width(380)
+            .content_height(460)
+            .build();
+
+        let toolbar_view = adw::ToolbarView::new();
+        let header = adw::HeaderBar::new();
+
+        let refresh_btn = Button::builder()
+            .icon_name("view-refresh-symbolic")
+            .tooltip_text(gettext("Refresh playlists"))
+            .build();
+        refresh_btn.add_css_class("flat");
+        header.pack_start(&refresh_btn);
+        toolbar_view.add_top_bar(&header);
+
+        let content_box = gtk::Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(12)
+            .margin_top(6)
+            .margin_bottom(16)
+            .margin_start(16)
+            .margin_end(16)
+            .hexpand(true)
+            .vexpand(true)
+            .build();
+
+        // Compact track summary bar
+        let song_bar = gtk::Box::builder()
+            .orientation(Orientation::Horizontal)
+            .spacing(10)
+            .valign(Align::Center)
+            .build();
+        song_bar.add_css_class("playlist-picker-song-bar");
+
+        let song_icon_box = gtk::Box::builder()
+            .width_request(36)
+            .height_request(36)
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .overflow(Overflow::Hidden)
+            .build();
+        song_icon_box.add_css_class("playlist-picker-cover");
+        let song_img = Image::builder()
+            .icon_name("audio-x-generic-symbolic")
+            .pixel_size(36)
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .build();
+        let mut song_thumb = crate::path::CACHE.clone();
+        if song.album_id != 0 {
+            song_thumb.push(format!("{}-thumb.jpg", song.album_id));
+        } else {
+            song_thumb.push(format!("song-{}-thumb.jpg", song.id));
+        }
+        if let Ok(tex) = gdk::Texture::from_filename(&song_thumb) {
+            song_img.set_paintable(Some(&tex));
+        }
+        song_icon_box.append(&song_img);
+        song_bar.append(&song_icon_box);
+
+        let song_meta = gtk::Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(2)
+            .hexpand(true)
+            .valign(Align::Center)
+            .build();
+        let title_lbl = Label::builder()
+            .label(&song.name)
+            .xalign(0.0)
+            .ellipsize(pango::EllipsizeMode::End)
+            .build();
+        title_lbl.add_css_class("heading");
+        let artist_lbl = Label::builder()
+            .label(&song.singer)
+            .xalign(0.0)
+            .ellipsize(pango::EllipsizeMode::End)
+            .build();
+        artist_lbl.add_css_class("dim-label");
+        artist_lbl.add_css_class("caption");
+        song_meta.append(&title_lbl);
+        song_meta.append(&artist_lbl);
+        song_bar.append(&song_meta);
+        content_box.append(&song_bar);
+
+        let overlay = Overlay::builder().hexpand(true).vexpand(true).build();
+        let scroll = ScrolledWindow::builder()
+            .hexpand(true)
+            .vexpand(true)
+            .hscrollbar_policy(PolicyType::Never)
+            .build();
+        scroll.add_css_class("songlist-scroll");
+
+        let list_box = ListBox::builder()
+            .selection_mode(SelectionMode::None)
+            .valign(Align::Start)
+            .build();
+        list_box.add_css_class("boxed-list");
+        scroll.set_child(Some(&list_box));
+        overlay.set_child(Some(&scroll));
+
+        let spinner = Spinner::builder()
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .width_request(36)
+            .height_request(36)
+            .spinning(true)
+            .build();
+        overlay.add_overlay(&spinner);
+
+        let empty_lbl = Label::builder()
+            .label(gettext("No created playlists found"))
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .visible(false)
+            .build();
+        empty_lbl.add_css_class("dim-label");
+        overlay.add_overlay(&empty_lbl);
+
+        content_box.append(&overlay);
+        toolbar_view.set_content(Some(&content_box));
+        dialog.set_child(Some(&toolbar_view));
+
+        let populate: std::rc::Rc<dyn Fn(bool)> = {
+            let sender = sender.clone();
+            let list_box = list_box.clone();
+            let spinner = spinner.clone();
+            let empty_lbl = empty_lbl.clone();
+            let dialog = dialog.clone();
+            let song = song.clone();
+            std::rc::Rc::new(move |force_refresh: bool| {
+                while let Some(child) = list_box.last_child() {
+                    list_box.remove(&child);
+                }
+                empty_lbl.set_visible(false);
+                spinner.set_spinning(true);
+
+                let list_box_weak = glib::SendWeakRef::from(list_box.downgrade());
+                let spinner_weak = glib::SendWeakRef::from(spinner.downgrade());
+                let empty_weak = glib::SendWeakRef::from(empty_lbl.downgrade());
+                let dialog_weak = glib::SendWeakRef::from(dialog.downgrade());
+                let sender_inner = sender.clone();
+                let song_inner = song.clone();
+
+                let _ = sender.send_blocking(Action::FetchUserCreatedPlaylists(
+                    force_refresh,
+                    Arc::new(move |playlists| {
+                        let (Some(lb), Some(sp), Some(el)) = (
+                            list_box_weak.upgrade(),
+                            spinner_weak.upgrade(),
+                            empty_weak.upgrade(),
+                        ) else {
+                            return;
+                        };
+                        sp.set_spinning(false);
+                        let Some(pls) = playlists else {
+                            el.set_visible(true);
+                            return;
+                        };
+                        if pls.is_empty() {
+                            el.set_visible(true);
+                            return;
+                        }
+                        for pl in pls {
+                            let row = adw::ActionRow::builder()
+                                .title(glib::markup_escape_text(&pl.name))
+                                .subtitle(crate::utils::gettext_f(
+                                    "{num} songs",
+                                    &[("num", &pl.track_count.to_string())],
+                                ))
+                                .activatable(true)
+                                .build();
+
+                            let cover_box = gtk::Box::builder()
+                                .width_request(36)
+                                .height_request(36)
+                                .halign(Align::Center)
+                                .valign(Align::Center)
+                                .overflow(Overflow::Hidden)
+                                .build();
+                            cover_box.add_css_class("playlist-picker-cover");
+                            let img = Image::builder()
+                                .icon_name("folder-music-symbolic")
+                                .pixel_size(36)
+                                .halign(Align::Center)
+                                .valign(Align::Center)
+                                .build();
+                            let mut path = crate::path::CACHE.clone();
+                            path.push(format!("{}-songlist.jpg", pl.id));
+                            if let Ok(tex) = gdk::Texture::from_filename(&path) {
+                                img.set_paintable(Some(&tex));
+                            } else if !pl.cover_img_url.is_empty() {
+                                let img_weak = glib::SendWeakRef::from(img.downgrade());
+                                let path_cb = path.clone();
+                                let _ = sender_inner.send_blocking(Action::DownloadImage(
+                                    pl.cover_img_url.clone(),
+                                    path,
+                                    72,
+                                    72,
+                                    Some(Arc::new(move |_| {
+                                        if let Some(img) = img_weak.upgrade() {
+                                            if let Ok(tex) = gdk::Texture::from_filename(&path_cb) {
+                                                img.set_paintable(Some(&tex));
+                                            }
+                                        }
+                                    })),
+                                ));
+                            }
+                            cover_box.append(&img);
+                            row.add_prefix(&cover_box);
+
+                            let add_icon = Image::builder()
+                                .icon_name("list-add-symbolic")
+                                .pixel_size(14)
+                                .opacity(0.65)
+                                .build();
+                            row.add_suffix(&add_icon);
+
+                            let pl_id = pl.id;
+                            let pl_name = pl.name.clone();
+                            let pl_special = pl.special_type;
+                            let song_click = song_inner.clone();
+                            let sender_click = sender_inner.clone();
+                            let dlg_weak = dialog_weak.clone();
+                            row.connect_activated(move |_| {
+                                let _ = sender_click.send_blocking(Action::AddSongToPlaylist(
+                                    pl_id,
+                                    pl_name.clone(),
+                                    pl_special,
+                                    song_click.clone(),
+                                ));
+                                if let Some(dlg) = dlg_weak.upgrade() {
+                                    dlg.close();
+                                }
+                            });
+                            lb.append(&row);
+                        }
+                    }),
+                ));
+            })
+        };
+
+        let populate_refresh = populate.clone();
+        refresh_btn.connect_clicked(move |_| {
+            populate_refresh(true);
+        });
+
+        dialog.present(Some(self));
+        populate(false);
+    }
+
     pub fn persist_volume(&self, value: f64) {
         let imp = self.imp();
         imp.player_controls.persist_volume(value);

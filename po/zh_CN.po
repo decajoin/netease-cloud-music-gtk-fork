@@ -331,6 +331,628 @@ msgstr "播放歌单"
 msgid "Like songs list"
 msgstr "收藏歌单"
 
+#: data/gtk/songlist-row.ui:102
+msgid "Like song"
+msgstr "收藏歌曲"
+
+#: data/gtk/songlist-row.ui:114
+msgid "View album"
+msgstr "查看专辑"
+
+#: data/gtk/songlist-row.ui:124
+msgid "Remove song"
+msgstr "删除歌曲"
+
+#: data/gtk/my-page.ui:41 src/application.rs:877
+msgid "Daily Recommendation"
+msgstr "每日推荐"
+
+#: data/gtk/my-page.ui:68 src/application.rs:904
+msgid "Favorite Songs"
+msgstr "收藏单曲"
+
+#: data/gtk/my-page.ui:95 src/application.rs:973
+msgid "My Radio"
+msgstr "我的电台"
+
+#: data/gtk/my-page.ui:122 src/application.rs:946
+msgid "Cloud Music"
+msgstr "云盘音乐"
+
+#: data/gtk/my-page.ui:149 src/application.rs:996
+msgid "Favorite Album"
+msgstr "收藏专辑"
+
+#: data/gtk/my-page.ui:176 src/application.rs:1014
+msgid "Favorite Song List"
+msgstr "收藏歌单"
+
+#: data/gtk/my-page.ui:212
+msgid "Recommended Song List"
+msgstr "推荐歌单"
+
+#: src/application.rs:272
+msgid "Login successful!"
+msgstr "登录成功!"
+
+#: src/application.rs:278 src/application.rs:450
+msgid "Login failed!"
+msgstr "登录失败！"
+
+#: src/application.rs:301
+msgid "Logout!"
+msgstr "已注销!"
+
+#: src/application.rs:375
+msgid "Have scanned the QR code, waiting for confirmation!"
+msgstr "已扫码，等待确认！"
+
+#: src/application.rs:417
+msgid "Please pay attention to check the cell phone verification code!"
+msgstr "请注意检查手机验证码!"
+
+#: src/application.rs:425
+msgid "Failed to get verification code!"
+msgstr "获取验证码失败!"
+
+#: src/application.rs:511
+msgid "all top picks"
+msgstr "全部热门推荐"
+
+#: src/application.rs:564
+msgid "all new albums"
+msgstr "全部专辑"
+
+#: src/application.rs:691 src/application.rs:703
+msgid "Get [{name}] Playback link failed!"
+msgstr "获取 [{name}] 播放链接失败！"
+
+#: src/application.rs:667 src/application.rs:927
+msgid "Failed to get song list details!"
+msgstr "获取歌单失败!"
+
+#: src/application.rs:698
+msgid "Failed to get album details!"
+msgstr "获取专辑失败!"
+
+#: src/application.rs:721
+msgid "Song list have been collected!"
+msgstr "已收藏歌单!"
+
+#: src/application.rs:723
+msgid "Song list have been uncollected!"
+msgstr "已取消收藏歌单!"
+
+#: src/application.rs:730
+msgid "Failed to collect song list!"
+msgstr "收藏歌单失败！"
+
+#: src/application.rs:732
+msgid "Failed to uncollect song list!"
+msgstr "取消收藏歌单失败！"
+
+#: src/application.rs:749
+msgid "Album have been collected!"
+msgstr "已收藏专辑!"
+
+#: src/application.rs:751
+msgid "Album have been uncollected!"
+msgstr "已取消收藏专辑!"
+
+#: src/application.rs:758
+msgid "Failed to collect album!"
+msgstr "收藏专辑失败!"
+
+#: src/application.rs:760
+msgid "Failed to uncollect album!"
+msgstr "取消收藏专辑失败!"
+
+#: src/application.rs:775
+msgid "Songs have been collected!"
+msgstr "已收藏歌曲!"
+
+#: src/application.rs:777
+msgid "Songs have been uncollected!"
+msgstr "已取消收藏歌曲!"
+
+#: src/application.rs:787
+msgid "Failed to collect songs!"
+msgstr "收藏歌曲失败!"
+
+#: src/application.rs:789
+msgid "Failed to uncollect songs!"
+msgstr "取消收藏歌曲失败!"
+
+#: src/application.rs:932
+msgid "Intelligent Mode"
+msgstr "心动模式"
+
+#: src/application.rs:940
+msgid "Intelligent mode failed!"
+msgstr "心动模式失败！"
+
+#: src/application.rs:1027
+msgid "Intelligent Mode Off"
+msgstr "心动模式已关闭"
+
+#: src/application.rs:825 src/application.rs:869 src/application.rs:896
+#: src/application.rs:938 src/application.rs:965 src/window.rs:807
+msgid "Request for interface failed, please try again!"
+msgstr "请求接口失败，请重试!"
+
+#: src/application.rs:1066 src/ncmapi.rs:183
+msgid "No lyrics found!"
+msgstr "没有找到歌词!"
+
+#: src/application.rs:1154 src/application.rs:1163 src/application.rs:1177
+msgid "Cache cleared."
+msgstr "缓存已清理完成。"
+
+#: src/gui/player_controls.rs:137
+msgid "Start playback [{name}] ..."
+msgstr "开始播放 [{name}] ..."
+
+#: src/gui/player_controls.rs:269
+msgid "Playback error:{err}"
+msgstr "播放错误: {err}"
+
+#: src/gui/player_controls.rs:757
+msgid "https://music.163.com/song?id={id}\n"
+"song:{name}\n"
+"singer:{singer}"
+msgstr "https://music.163.com/song?id={id}\n"
+"歌曲:{name}\n"
+"歌手:{singer}"
+
+#: src/gui/player_controls.rs:519
+msgid "Copied song information to the clipboard!"
+msgstr "已复制歌曲信息到剪贴板!"
+
+#: src/gui/player_controls.rs:619 src/gui/player_controls.rs:658
+msgid "No more songs！"
+msgstr "没有歌曲了!"
+
+#: src/gui/player_controls.rs:628 src/gui/songlist_row.rs:136
+msgid "Album not found!"
+msgstr "没有找到专辑！"
+
+#: src/gui/player_controls.rs:684
+msgid "Collection failure！"
+msgstr "收藏失败!"
+
+#: src/gui/playlist_lyrics.rs:54
+msgid "Loading lyrics..."
+msgstr "正在加载歌词..."
+
+#: src/gui/search_singer_page.rs:248 src/gui/search_song_page.rs:281
+#: src/gui/search_songlist_page.rs:192
+msgid "Loading more content..."
+msgstr "加载更多内容..."
+
+#: src/gui/search_song_page.rs:82 src/gui/songlist_page.rs:79 src/gui/songlist_page.rs:103 src/gui/songlist_page.rs:114 src/gui/toplist.rs:86
+msgid "{num} songs"
+msgstr "{num} 首歌曲"
+
+#: src/gui/search_song_page.rs:295 src/gui/songlist_page.rs:191
+#: src/gui/toplist.rs:151
+msgid "This is an empty song list！"
+msgstr "这是一个空歌单!"
+
+#: src/gui/songlist_page.rs:104 src/gui/songlist_page.rs:115
+msgid "{num} favs"
+msgstr "{num} 人收藏"
+
+#: src/gui/songlist_page.rs:124
+msgid "Total {num} issues"
+msgstr "共 {num} 期"
+
+#: src/gui/songlist_page.rs:219
+msgid "Favorite radio stations are not supported!"
+msgstr "不支持收藏电台！"
+
+#: src/gui/user_menus.rs:123 src/gui/user_menus.rs:137
+msgid "Input format error!"
+msgstr "输入格式错误!"
+
+#: src/window.rs:458
+msgid "No playable songs found！"
+msgstr "没有可播放歌曲!"
+
+#: src/window.rs:668
+msgid "Play List&Lyrics"
+msgstr "播放列表&歌词"
+
+#: src/gui/system_tray.rs
+msgid "NetEase Cloud Music"
+msgstr "网易云音乐"
+
+#: src/gui/system_tray.rs
+msgid "Quit"
+msgstr "退出"
+
+#: src/gui/system_tray.rs
+msgid "Pause"
+msgstr "暂停"
+
+#: src/gui/system_tray.rs
+msgid "Play"
+msgstr "播放"
+
+#: src/gui/system_tray.rs
+msgid "Previous"
+msgstr "上一首"
+#: src/gui/system_tray.rs
+msgid "Next"
+msgstr "下一首"
+
+#: src/gui/songlist_page.rs
+msgid "Switch to oldest first"
+msgstr "切换为最早优先"
+
+#: src/gui/songlist_page.rs
+msgid "Switch to newest first"
+msgstr "切换为最新优先"
+
+#: data/gtk/songlist-page.ui data/gtk/search-song-page.ui
+msgid "Filter songs or artists..."
+msgstr "搜索歌曲、歌手或专辑..."
+
+#: src/gui/songlist_page.rs src/gui/search_song_page.rs
+msgid "Matched {matched} / {total} songs"
+msgstr "匹配 {matched} / 共 {total} 首"
+
+#: data/gtk/songlist-page.ui data/gtk/search-song-page.ui
+msgid "Locate currently playing song"
+msgstr "定位到当前播放歌曲"
+
+#: src/gui/songlist_page.rs src/gui/search_song_page.rs
+msgid "Current song is not in this list"
+msgstr "当前播放歌曲不在此列表中"
+
+#: data/gtk/preferences.ui
+msgid "Cache size"
+msgstr "缓存占用"
+
+#: data/gtk/preferences.ui
+msgid "Calculating..."
+msgstr "计算中..."
+
+#: data/gtk/preferences.ui
+msgid "Clear Now"
+msgstr "立即清理"
+
+#: data/gtk/songlist-row.ui
+msgid "Play next"
+msgstr "下一首播放"
+
+#: src/application.rs
+msgid "Added [{name}] to play next"
+msgstr "已将 [{name}] 添加到下一首播放"
+
+#: src/gui/player_controls.rs
+msgid "128k"
+msgstr "标准"
+
+#: src/gui/player_controls.rs
+msgid "192k"
+msgstr "较高"
+
+#: src/gui/player_controls.rs
+msgid "HQ"
+msgstr "极高"
+
+#: src/gui/player_controls.rs
+msgid "SQ"
+msgstr "无损"
+
+#: src/gui/player_controls.rs
+msgid "Hi-Res"
+msgstr "Hi-Res"
+
+#: src/gui/player_controls.rs
+msgid "SA"
+msgstr "臻音"
+
+#: src/gui/player_controls.rs
+msgid "Vivid"
+msgstr "全景声"
+
+#: src/gui/player_controls.rs
+msgid "Master"
+msgstr "母带"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Search (Page / Global)"
+msgstr "搜索（页内 / 全站）"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Global Search"
+msgstr "全站搜索"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Seek forward 5s"
+msgstr "快进 5 秒"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Seek backward 5s"
+msgstr "快退 5 秒"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Volume up"
+msgstr "增大音量"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Volume down"
+msgstr "减小音量"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Mute / Unmute"
+msgstr "静音 / 取消静音"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Like current song"
+msgstr "收藏 / 取消收藏当前歌曲"
+
+#: data/gtk/help-overlay.ui
+msgctxt "shortcut window"
+msgid "Playlist / Lyrics"
+msgstr "播放列表 / 歌词"
+
+#: data/gtk/player-controls.ui
+msgid "View Artist"
+msgstr "查看歌手"
+
+#: src/application.rs
+msgid "Artist not found!"
+msgstr "未找到该歌手！"
+
+#: data/gtk/my-page.ui src/application.rs
+msgid "Personal FM"
+msgstr "私人 FM"
+
+#: data/gtk/player-controls.ui
+msgid "Not interested (Skip)"
+msgstr "不喜欢并跳过"
+
+#: src/application.rs
+msgid "Skipped [{name}]"
+msgstr "已跳过 [{name}]，减少此类推荐"
+
+#: data/gtk/songlist-view.ui
+msgid "Title"
+msgstr "标题"
+
+#: data/gtk/songlist-view.ui
+msgid "Duration"
+msgstr "时长"
+
+#: data/gtk/songlist-page.ui data/gtk/search-song-page.ui
+msgid "Play All"
+msgstr "播放全部"
+
+#: src/gui/songlist_row.rs
+msgid "No source"
+msgstr "无音源"
+
+#: src/gui/songlist_page.rs
+msgid "Created {date}"
+msgstr "{date} 创建"
+
+#: data/gtk/preferences.ui
+msgid "Appearance"
+msgstr "外观"
+
+#: data/gtk/preferences.ui
+msgid "Playlist background image"
+msgstr "歌单背景图片"
+
+#: data/gtk/preferences.ui src/gui/preferences.rs
+msgid "Default cover ambient glow"
+msgstr "默认封面氛围渐变"
+
+#: data/gtk/preferences.ui
+msgid "Choose..."
+msgstr "选择图片..."
+
+#: data/gtk/preferences.ui
+msgid "Reset to default"
+msgstr "恢复默认"
+
+#: data/gtk/preferences.ui
+msgid "Background opacity"
+msgstr "背景透明度"
+
+#: data/gtk/preferences.ui
+msgid "Adjust opacity of playlist and lyrics cover ambient glow and custom background"
+msgstr "调节歌单页、歌词页封面氛围与自定义背景图的显示强度（0% 为关闭）"
+
+#: src/gui/preferences.rs
+msgid "Images"
+msgstr "图片文件"
+
+#: src/gui/preferences.rs
+msgid "Choose background image"
+msgstr "选择歌单背景图片"
+
+#: data/gtk/preferences.ui
+msgid "Sync listening history"
+msgstr "同步听歌记录"
+
+#: data/gtk/preferences.ui
+msgid "Report played tracks to NetEase Cloud Music history and charts"
+msgstr "将播放过的歌曲同步到网易云最近播放、听歌排行与年度报告"
+
+#: data/gtk/my-page.ui data/gtk/play-record-page.ui src/application.rs
+msgid "Listening Ranking"
+msgstr "听歌排行"
+
+#: data/gtk/play-record-page.ui
+msgid "Recent Week"
+msgstr "最近一周"
+
+#: data/gtk/play-record-page.ui
+msgid "All Time"
+msgstr "所有时间"
+
+#: data/gtk/play-record-page.ui
+msgid "Refresh ranking"
+msgstr "刷新排行"
+
+#: data/gtk/play-record-page.ui
+msgid "No listening records yet"
+msgstr "暂无听歌排行记录"
+
+#: src/gui/songlist_row.rs
+msgid "{count} plays"
+msgstr "{count} 次"
+
+#: data/gtk/my-page.ui
+msgid "Updated daily at 6:00"
+msgstr "每日 6:00 更新"
+
+#: data/gtk/my-page.ui
+msgid "Endless personal radio"
+msgstr "随心漫游电台"
+
+#: data/gtk/my-page.ui
+msgid "Liked tracks collection"
+msgstr "我喜欢的音乐"
+
+#: data/gtk/my-page.ui
+msgid "Weekly & all-time charts"
+msgstr "本周与历史总榜"
+
+#: data/gtk/my-page.ui
+msgid "Created & saved playlists"
+msgstr "创建与收藏歌单"
+
+#: data/gtk/my-page.ui
+msgid "Saved albums library"
+msgstr "已收藏的专辑"
+
+#: data/gtk/my-page.ui
+msgid "Personal cloud drive"
+msgstr "私人云端曲库"
+
+#: data/gtk/my-page.ui
+msgid "Subscribed podcasts"
+msgstr "订阅的播客电台"
+
+#: data/gtk/playlist-lyrics-page.ui
+msgid "Play Queue"
+msgstr "播放队列"
+
+#: data/gtk/playlist-lyrics-page.ui
+msgid "Cover View"
+msgstr "沉浸封面"
+
+#: data/gtk/playlist-lyrics-page.ui
+msgid "Immersive cover view"
+msgstr "切换沉浸大封面模式"
+
+#: data/gtk/playlist-lyrics-page.ui
+msgid "Show play queue"
+msgstr "返回播放队列"
+
+#: data/gtk/window.ui
+msgid "Search songs, artists, albums..."
+msgstr "搜索歌曲、歌手或专辑..."
+
+#: src/gui/player_controls.rs
+msgid "Volume {pct}%"
+msgstr "音量 {pct}%"
+
+#: data/gtk/search-singer-page.ui
+msgid "No matching artists found"
+msgstr "未找到匹配的歌手"
+
+#: src/gui/search_singer_page.rs
+msgid "{num} artists"
+msgstr "{num} 位歌手"
+
+#: data/gtk/search-songlist-page.ui
+msgid "No content found"
+msgstr "暂无相关内容"
+
+#: src/gui/search_songlist_page.rs
+msgid "{num} albums"
+msgstr "{num} 张专辑"
+
+#: src/gui/search_songlist_page.rs
+msgid "{num} radios"
+msgstr "{num} 个电台"
+
+#: src/gui/search_songlist_page.rs
+msgid "{num} playlists"
+msgstr "{num} 个歌单"
+
+#: data/gtk/search-song-page.ui
+msgid "No songs found"
+msgstr "未找到相关歌曲"
+
+#: data/gtk/playlist-lyrics-page.ui src/gui/playlist_lyrics.rs
+msgid "Comments"
+msgstr "评论"
+
+#: src/gui/playlist_lyrics.rs
+msgid "Hot Comments ({num})"
+msgstr "精彩热评 ({num})"
+
+#: src/gui/playlist_lyrics.rs
+msgid "Latest Comments ({num})"
+msgstr "最新评论 ({num})"
+
+#: src/gui/playlist_lyrics.rs
+msgid "Latest Comments"
+msgstr "最新评论"
+
+#: src/gui/playlist_lyrics.rs
+msgid "Load More Comments"
+msgstr "加载更多评论"
+
+#: src/gui/playlist_lyrics.rs
+msgid "No comments yet"
+msgstr "暂无评论，快来抢沙发吧"
+
+#: src/gui/playlist_lyrics.rs
+msgid "Failed to load comments"
+msgstr "评论加载失败"
+
+#: data/gtk/songlist-row.ui
+msgid "Add to playlist"
+msgstr "添加到歌单"
+
+#: src/window.rs
+msgid "Add to Playlist"
+msgstr "添加到歌单"
+
+#: src/window.rs
+msgid "Refresh playlists"
+msgstr "刷新歌单列表"
+
+#: src/window.rs
+msgid "No created playlists found"
+msgstr "暂未找到自建歌单"
+
+#: src/application.rs
+msgid "Added to [{name}]"
+msgstr "已添加到 [{name}]"
+
+#: src/application.rs
+msgid "Already in [{name}]"
+msgstr "歌曲已在 [{name}] 中"
+
+#: src/application.rs
+msgid "Failed to add song to playlist"
+msgstr "添加到歌单失败"
 
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

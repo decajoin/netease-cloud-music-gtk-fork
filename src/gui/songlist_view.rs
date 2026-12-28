@@ -321,6 +321,7 @@ impl SongListView {
         row.switch_image(item.playing());
         row.set_compact(imp.compact.get());
         row.set_like_button_visible(!imp.no_act_like.get());
+        row.set_add_playlist_button_visible(!imp.no_act_like.get());
         row.set_album_button_visible(!imp.no_act_album.get());
         row.set_remove_button_visible(!imp.no_act_remove.get());
         row.set_not_ignore_grey(imp.not_ignore_grey.get());
@@ -372,6 +373,7 @@ impl SongListView {
             if let Some(row) = w.upgrade() {
                 row.set_compact(compact);
                 row.set_like_button_visible(!no_like);
+                row.set_add_playlist_button_visible(!no_like);
                 row.set_album_button_visible(!no_album);
                 row.set_remove_button_visible(!no_remove);
                 row.set_not_ignore_grey(not_ignore);

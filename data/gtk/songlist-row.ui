@@ -189,6 +189,18 @@
                     </object>
                 </child>
                 <child>
+                    <object class="GtkButton" id="add_to_playlist_button">
+                        <property name="valign">center</property>
+                        <property name="icon-name">folder-new-symbolic</property>
+                        <property name="tooltip-text" translatable="yes">Add to playlist</property>
+                        <signal name="clicked" handler="add_to_playlist_button_clicked_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="song-row-hover-btn" />
+                        </style>
+                    </object>
+                </child>
+                <child>
                     <object class="GtkButton" id="album_button">
                         <property name="valign">center</property>
                         <property name="icon-name">media-optical-cd-audio-symbolic</property>
