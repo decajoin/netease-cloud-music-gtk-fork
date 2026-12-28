@@ -12,6 +12,7 @@ use ncm_api::{
     SongUrl,
 };
 use openssl::{
+    hash::{MessageDigest, hash},
     rsa::{Padding, Rsa},
     symm::{Cipher, encrypt},
 };
@@ -20,7 +21,12 @@ use crate::path::{CACHE, LYRICS};
 use log::{debug, error};
 use once_cell::sync::Lazy;
 use regex::Regex;
-use std::{collections::HashMap, fs, io, path::PathBuf, time::Duration};
+use std::{
+    collections::HashMap,
+    fs, io,
+    path::PathBuf,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 static RE_TS: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"\[(\d+):(\d+)[.:](\d{1,3})\]").unwrap());
@@ -413,6 +419,108 @@ impl NcmClient {
         Ok(resp.text().await?)
     }
 
+    /// 向网易云 `interface.music.163.com/eapi/*` 发送 eapi 加密请求（写操作接口在 weapi 下易触发 -462 风控）。
+    async fn eapi_post(
+        &self,
+        api_path: &str,
+        mut payload: serde_json::Value,
+        require_login: bool,
+        timeout_secs: u64,
+    ) -> Result<String> {
+        let base_uri: isahc::http::Uri = "https://music.163.com/".parse()?;
+        let (music_u, music_a, csrf) = if let Some(cookie_jar) = self.client.cookie_jar() {
+            let get = |name: &str| {
+                cookie_jar
+                    .get_by_name(&base_uri, name)
+                    .map(|c| c.value().to_string())
+                    .filter(|v| !v.is_empty())
+            };
+            (get("MUSIC_U"), get("MUSIC_A"), get("__csrf").unwrap_or_default())
+        } else {
+            (None, None, String::new())
+        };
+
+        if require_login && music_u.is_none() {
+            return Err(anyhow!("missing MUSIC_U cookie"));
+        }
+
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        let now_str = now_ms.to_string();
+        let buildver = &now_str[..now_str.len().min(10)];
+        let request_id = format!("{}_{:04}", now_ms, fastrand::u16(..1000));
+
+        let mut header = serde_json::json!({
+            "osver": "16.2",
+            "deviceId": "",
+            "os": "iPhone OS",
+            "appver": "9.0.90",
+            "versioncode": "140",
+            "mobilename": "",
+            "buildver": buildver,
+            "resolution": "1920x1080",
+            "__csrf": csrf,
+            "channel": "",
+            "requestId": request_id,
+        });
+        if let Some(hobj) = header.as_object_mut() {
+            if let Some(mu) = &music_u {
+                hobj.insert("MUSIC_U".to_string(), serde_json::Value::String(mu.clone()));
+            }
+            if let Some(ma) = &music_a {
+                hobj.insert("MUSIC_A".to_string(), serde_json::Value::String(ma.clone()));
+            }
+        }
+        if let Some(obj) = payload.as_object_mut() {
+            obj.entry("csrf_token".to_string())
+                .or_insert_with(|| serde_json::Value::String(csrf.clone()));
+            obj.insert("header".to_string(), header);
+        }
+
+        let form_body = eapi_encrypt(api_path, &payload.to_string())?;
+
+        let mut builder = HttpClient::builder().timeout(Duration::from_secs(timeout_secs));
+        if let Some(proxy) = &self.proxy {
+            if let Ok(uri) = proxy.parse() {
+                builder = builder.proxy(Some(uri));
+            }
+        }
+        let http = builder.build()?;
+
+        let eapi_path = api_path.replacen("/api", "/eapi", 1);
+        let url = format!("https://interface.music.163.com{}", eapi_path);
+
+        let mut cookie_parts = vec![
+            "os=iphone".to_string(),
+            "appver=9.0.90".to_string(),
+            "osver=16.2".to_string(),
+        ];
+        if let Some(mu) = music_u {
+            cookie_parts.push(format!("MUSIC_U={}", mu));
+        }
+        if let Some(ma) = music_a {
+            cookie_parts.push(format!("MUSIC_A={}", ma));
+        }
+        let cookie_header = cookie_parts.join("; ");
+
+        let request = Request::post(&url)
+            .header("Accept", "*/*")
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .header("Host", "interface.music.163.com")
+            .header("Referer", "https://music.163.com")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A300 Safari/602.1",
+            )
+            .header("Cookie", cookie_header)
+            .body(form_body)?;
+
+        let mut resp = http.send_async(request).await?;
+        Ok(resp.text().await?)
+    }
+
     /// 向网易云 `/weapi/feedback/weblog` 上报听歌打卡记录，同步最近播放、听歌排行与年度报告。
     pub async fn scrobble(&self, song_id: u64, source_id: u64, played_secs: u64) -> Result<()> {
         if song_id == 0 || played_secs == 0 {
@@ -527,22 +635,44 @@ impl NcmClient {
         parse_user_created_playlists(&text, uid)
     }
 
-    /// 将指定歌曲添加到用户自建歌单中。
+    /// 将指定歌曲添加到用户自建歌单中（使用 eapi 接口避免 weapi -462 风控拦截）。
     pub async fn playlist_add_tracks(
         &self,
+        playlist_id: u64,
+        song_ids: &[u64],
+    ) -> Result<PlaylistTrackOpResult> {
+        self.playlist_manipulate_tracks("add", playlist_id, song_ids)
+            .await
+    }
+
+    /// 从用户自建歌单中移除指定歌曲（使用 eapi 接口）。
+    pub async fn playlist_remove_tracks(
+        &self,
+        playlist_id: u64,
+        song_ids: &[u64],
+    ) -> Result<PlaylistTrackOpResult> {
+        self.playlist_manipulate_tracks("del", playlist_id, song_ids)
+            .await
+    }
+
+    async fn playlist_manipulate_tracks(
+        &self,
+        op: &str,
         playlist_id: u64,
         song_ids: &[u64],
     ) -> Result<PlaylistTrackOpResult> {
         if playlist_id == 0 || song_ids.is_empty() {
             return Err(anyhow!("invalid playlist or song ids"));
         }
-        let track_ids_str = serde_json::to_string(song_ids)?;
+        let pid_str = playlist_id.to_string();
+        let ids_str: Vec<String> = song_ids.iter().map(|id| id.to_string()).collect();
+        let track_ids_str = serde_json::to_string(&ids_str)?;
         let text = self
-            .weapi_post(
-                "/weapi/playlist/tracks",
+            .eapi_post(
+                "/api/playlist/manipulate/tracks",
                 serde_json::json!({
-                    "op": "add",
-                    "pid": playlist_id,
+                    "op": op,
+                    "pid": pid_str,
                     "trackIds": track_ids_str,
                     "imme": "true",
                 }),
@@ -550,7 +680,94 @@ impl NcmClient {
                 15,
             )
             .await?;
-        parse_playlist_tracks_response(&text)
+        match parse_playlist_tracks_response(&text) {
+            Ok(res) => Ok(res),
+            Err(first_err) if is_playlist_tracks_512(&text) => {
+                // 网易云单曲操作偶发 512，按社区通行策略双份提交重试一次
+                let mut dup_ids = ids_str.clone();
+                dup_ids.extend(ids_str);
+                let retry_str = serde_json::to_string(&dup_ids)?;
+                let retry_text = self
+                    .eapi_post(
+                        "/api/playlist/manipulate/tracks",
+                        serde_json::json!({
+                            "op": op,
+                            "pid": pid_str,
+                            "trackIds": retry_str,
+                            "imme": "true",
+                        }),
+                        true,
+                        15,
+                    )
+                    .await?;
+                parse_playlist_tracks_response(&retry_text).map_err(|_| first_err)
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    /// 新建自建歌单（支持普通歌单与隐私歌单）。
+    pub async fn playlist_create(
+        &self,
+        name: &str,
+        is_private: bool,
+    ) -> Result<UserPlaylistBrief> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err(anyhow!("playlist name cannot be empty"));
+        }
+        let privacy = if is_private { "10" } else { "0" };
+        let text = self
+            .eapi_post(
+                "/api/playlist/create",
+                serde_json::json!({
+                    "name": trimmed,
+                    "privacy": privacy,
+                    "type": "NORMAL",
+                }),
+                true,
+                15,
+            )
+            .await?;
+        parse_playlist_create_response(&text, trimmed)
+    }
+
+    /// 重命名自建歌单。
+    pub async fn playlist_rename(&self, playlist_id: u64, new_name: &str) -> Result<()> {
+        let trimmed = new_name.trim();
+        if playlist_id == 0 || trimmed.is_empty() {
+            return Err(anyhow!("invalid playlist id or name"));
+        }
+        let text = self
+            .eapi_post(
+                "/api/playlist/update/name",
+                serde_json::json!({
+                    "id": playlist_id.to_string(),
+                    "name": trimmed,
+                }),
+                true,
+                15,
+            )
+            .await?;
+        parse_eapi_simple_ok(&text, "playlist rename")
+    }
+
+    /// 删除自建歌单。
+    pub async fn playlist_delete(&self, playlist_id: u64) -> Result<()> {
+        if playlist_id == 0 {
+            return Err(anyhow!("invalid playlist id"));
+        }
+        let text = self
+            .eapi_post(
+                "/api/playlist/remove",
+                serde_json::json!({
+                    "ids": format!("[{}]", playlist_id),
+                }),
+                true,
+                15,
+            )
+            .await?;
+        parse_eapi_simple_ok(&text, "playlist delete")
     }
 
     /// 批量补齐缺失或占位封面图（歌手全部单曲、云盘音乐、搜索接口常不返回真实 `al.picUrl`）。
@@ -682,6 +899,18 @@ const WEAPI_IV: &[u8] = b"0102030405060708";
 const WEAPI_PRESET_KEY: &[u8] = b"0CoJUm6Qyw8W8jud";
 const WEAPI_BASE62: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 const WEAPI_RSA_PUBKEY: &[u8] = b"-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB\n-----END PUBLIC KEY-----";
+const EAPI_KEY: &[u8] = b"e82ckenh8dichen8";
+
+pub(crate) fn eapi_encrypt(api_path: &str, payload_text: &str) -> Result<String> {
+    let message = format!("nobody{}use{}md5forencrypt", api_path, payload_text);
+    let digest = hex::encode(hash(MessageDigest::md5(), message.as_bytes())?);
+    let raw = format!(
+        "{}-36cd479b6b5-{}-36cd479b6b5-{}",
+        api_path, payload_text, digest
+    );
+    let encrypted = encrypt(Cipher::aes_128_ecb(), EAPI_KEY, None, raw.as_bytes())?;
+    Ok(format!("params={}", hex::encode_upper(&encrypted)))
+}
 
 fn url_encode_component(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -1083,6 +1312,87 @@ pub(crate) fn parse_user_created_playlists(
     Ok(out)
 }
 
+pub(crate) fn is_playlist_tracks_512(text: &str) -> bool {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(text) else {
+        return false;
+    };
+    let status = val
+        .get("body")
+        .and_then(|b| b.get("code"))
+        .and_then(|v| v.as_i64())
+        .or_else(|| val.get("code").and_then(|v| v.as_i64()))
+        .unwrap_or(-1);
+    status == 512
+}
+
+pub(crate) fn parse_playlist_create_response(
+    text: &str,
+    fallback_name: &str,
+) -> Result<UserPlaylistBrief> {
+    let val: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| anyhow!("playlist create invalid json ({e})"))?;
+    let code = val.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
+    if code != 200 {
+        let msg = val
+            .get("message")
+            .or_else(|| val.get("msg"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("request failed");
+        return Err(anyhow!("playlist create failed (code={}): {}", code, msg));
+    }
+    let pl = val.get("playlist");
+    let id = val
+        .get("id")
+        .and_then(|v| v.as_u64())
+        .or_else(|| pl.and_then(|p| p.get("id")).and_then(|v| v.as_u64()))
+        .unwrap_or(0);
+    if id == 0 {
+        return Err(anyhow!("playlist create missing id"));
+    }
+    let name = pl
+        .and_then(|p| p.get("name"))
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(fallback_name)
+        .to_string();
+    let cover_img_url = pl
+        .and_then(|p| p.get("coverImgUrl"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let track_count = pl
+        .and_then(|p| p.get("trackCount"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let special_type = pl
+        .and_then(|p| p.get("specialType"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    Ok(UserPlaylistBrief {
+        id,
+        name,
+        cover_img_url,
+        track_count,
+        special_type,
+    })
+}
+
+pub(crate) fn parse_eapi_simple_ok(text: &str, label: &str) -> Result<()> {
+    let val: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| anyhow!("{label} invalid json ({e})"))?;
+    let code = val.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
+    if code == 200 {
+        Ok(())
+    } else {
+        let msg = val
+            .get("message")
+            .or_else(|| val.get("msg"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("request failed");
+        Err(anyhow!("{label} failed (code={}): {}", code, msg))
+    }
+}
+
 pub(crate) fn parse_playlist_tracks_response(text: &str) -> Result<PlaylistTrackOpResult> {
     let val: serde_json::Value =
         serde_json::from_str(text).map_err(|e| anyhow!("playlist tracks invalid json ({e})"))?;
@@ -1182,7 +1492,20 @@ mod tests {
             parse_playlist_tracks_response(r#"{"code": 502, "message": "歌单内歌曲重复"}"#).unwrap(),
             PlaylistTrackOpResult::AlreadyExists
         );
+        assert!(is_playlist_tracks_512(r#"{"code": 512, "message": "need retry"}"#));
+        assert!(!is_playlist_tracks_512(r#"{"code": 200}"#));
         assert!(parse_playlist_tracks_response(r#"{"code": 401, "msg": "需要登录"}"#).is_err());
+
+        let created = parse_playlist_create_response(
+            r#"{"code": 200, "id": 8888, "playlist": {"id": 8888, "name": "通勤电台", "coverImgUrl": "https://img/c.jpg", "trackCount": 0, "specialType": 0}}"#,
+            "fallback",
+        )
+        .unwrap();
+        assert_eq!(created.id, 8888);
+        assert_eq!(created.name, "通勤电台");
+        assert!(parse_playlist_create_response(r#"{"code": 400, "message": "歌单名不合法"}"#, "x").is_err());
+        assert!(parse_eapi_simple_ok(r#"{"code": 200}"#, "rename").is_ok());
+        assert!(parse_eapi_simple_ok(r#"{"code": 403, "message": "无权限"}"#, "delete").is_err());
     }
 
     #[test]
@@ -1243,6 +1566,23 @@ mod tests {
         assert!(form.starts_with("params="));
         let (_, enc_key) = form.split_once("&encSecKey=").unwrap();
         assert_eq!(enc_key.len(), 256);
+    }
+
+    #[test]
+    fn test_eapi_encrypt_roundtrip() {
+        let api_path = "/api/playlist/manipulate/tracks";
+        let payload = r#"{"op":"add","pid":"123","trackIds":"[\"456\"]","imme":"true"}"#;
+        let form = eapi_encrypt(api_path, payload).unwrap();
+        let hex_params = form.strip_prefix("params=").unwrap();
+        let bytes = hex::decode(hex_params).unwrap();
+        let decrypted =
+            openssl::symm::decrypt(Cipher::aes_128_ecb(), EAPI_KEY, None, &bytes).unwrap();
+        let text = String::from_utf8(decrypted).unwrap();
+        let parts: Vec<&str> = text.split("-36cd479b6b5-").collect();
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts[0], api_path);
+        assert_eq!(parts[1], payload);
+        assert_eq!(parts[2].len(), 32);
     }
 
     #[test]
