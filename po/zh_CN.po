@@ -782,5 +782,13 @@ msgstr "图片文件"
 msgid "Choose background image"
 msgstr "选择歌单背景图片"
 
+#: data/gtk/preferences.ui
+msgid "Sync listening history"
+msgstr "同步听歌记录"
+
+#: data/gtk/preferences.ui
+msgid "Report played tracks to NetEase Cloud Music history and charts"
+msgstr "将播放过的歌曲同步到网易云最近播放、听歌排行与年度报告"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

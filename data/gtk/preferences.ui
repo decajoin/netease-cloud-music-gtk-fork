@@ -133,6 +133,20 @@
                                 </child>
                             </object>
                         </child>
+                        <child>
+                            <object class="AdwActionRow">
+                                <property name="title" translatable="yes">Sync listening history</property>
+                                <property name="subtitle" translatable="yes">Report played tracks to NetEase Cloud Music history and charts</property>
+                                <property name="use_underline">True</property>
+                                <property name="activatable-widget">scrobble_history</property>
+                                <child>
+                                    <object class="GtkSwitch" id="scrobble_history">
+                                        <property name="valign">center</property>
+                                        <property name="active">True</property>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
                     </object>
                 </child>
                 <child>

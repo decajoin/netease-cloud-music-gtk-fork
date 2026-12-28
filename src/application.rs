@@ -124,6 +124,8 @@ pub enum Action {
     PlayFromList(Vec<SongInfo>, SongInfo),
     PlayNextSong,
     PlayPreviousSong,
+    TrackEndOfStream,
+    Scrobble(u64, u64, u64),
     Play(SongInfo),
     PlayStart(SongInfo),
     TogglePlayPause,
@@ -794,6 +796,25 @@ impl NeteaseCloudMusicGtk4Application {
             }
             Action::PlayPreviousSong => {
                 window.play_prev();
+            }
+            Action::TrackEndOfStream => {
+                if let Some(rec) = window.imp().player_controls.flush_scrobble(true) {
+                    let _ = imp.sender.send_blocking(Action::Scrobble(
+                        rec.song_id,
+                        rec.source_id,
+                        rec.played_secs,
+                    ));
+                }
+                window.play_next();
+            }
+            Action::Scrobble(song_id, source_id, played_secs) => {
+                if window.is_logined() && window.settings().boolean("scrobble-history") {
+                    MAINCONTEXT.spawn_local_with_priority(Priority::LOW, async move {
+                        if let Err(err) = ncmapi.scrobble(song_id, source_id, played_secs).await {
+                            warn!("听歌记录上报失败: {:?}", err);
+                        }
+                    });
+                }
             }
             Action::Play(song_info) => {
                 let sender = imp.sender.clone();

@@ -3,15 +3,21 @@
 // Copyright (C) 2022 gmg137 <gmg137 AT live.com>
 // Distributed under terms of the GPL-3.0-or-later license.
 //
-use anyhow::Result;
+use anyhow::{Result, anyhow};
+use base64::{Engine as _, engine::general_purpose};
 use cookie_store::{CookieStore, serde};
+use isahc::{AsyncReadResponseExt, HttpClient, Request, config::Configurable};
 use ncm_api::{CookieBuilder, CookieJar, MusicApi, SongInfo, SongQuality, SongUrl};
+use openssl::{
+    rsa::{Padding, Rsa},
+    symm::{Cipher, encrypt},
+};
 
 use crate::path::{CACHE, LYRICS};
 use log::{debug, error};
 use once_cell::sync::Lazy;
 use regex::Regex;
-use std::{collections::HashMap, fs, io, path::PathBuf};
+use std::{collections::HashMap, fs, io, path::PathBuf, time::Duration};
 
 static RE_TS: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"\[(\d+):(\d+)[.:](\d{1,3})\]").unwrap());
@@ -104,23 +110,32 @@ pub const BASE_URL_LIST: [&str; 12] = [
 #[derive(Clone)]
 pub struct NcmClient {
     pub client: MusicApi,
+    proxy: Option<String>,
 }
 
 impl NcmClient {
     pub fn new() -> Self {
         Self {
             client: MusicApi::new(MAX_CONS),
+            proxy: None,
         }
     }
 
     pub fn from_cookie_jar(cookie_jar: CookieJar) -> Self {
         Self {
             client: MusicApi::from_cookie_jar(cookie_jar, MAX_CONS),
+            proxy: None,
         }
     }
 
     pub fn set_proxy(&mut self, proxy: String) -> Result<()> {
-        self.client.set_proxy(&proxy)
+        self.client.set_proxy(&proxy)?;
+        self.proxy = if proxy.trim().is_empty() {
+            None
+        } else {
+            Some(proxy)
+        };
+        Ok(())
     }
 
     pub fn get_api_rate(item: u32) -> u32 {
@@ -268,6 +283,76 @@ impl NcmClient {
             .await
     }
 
+    /// 向网易云 `/weapi/feedback/weblog` 上报听歌打卡记录，同步最近播放、听歌排行与年度报告。
+    pub async fn scrobble(&self, song_id: u64, source_id: u64, played_secs: u64) -> Result<()> {
+        if song_id == 0 || played_secs == 0 {
+            return Ok(());
+        }
+        let Some(cookie_jar) = self.client.cookie_jar() else {
+            return Ok(());
+        };
+        let base_uri: isahc::http::Uri = "https://music.163.com/".parse()?;
+        let music_u = cookie_jar
+            .get_by_name(&base_uri, "MUSIC_U")
+            .map(|c| c.value().to_string())
+            .filter(|v| !v.is_empty());
+        let Some(music_u) = music_u else {
+            return Ok(());
+        };
+        let csrf = cookie_jar
+            .get_by_name(&base_uri, "__csrf")
+            .map(|c| c.value().to_string())
+            .unwrap_or_default();
+
+        let payload = build_scrobble_payload(song_id, source_id, played_secs, &csrf);
+        let form_body = weapi_encrypt(&payload)?;
+
+        let mut builder = HttpClient::builder().timeout(Duration::from_secs(10));
+        if let Some(proxy) = &self.proxy {
+            if let Ok(uri) = proxy.parse() {
+                builder = builder.proxy(Some(uri));
+            }
+        }
+        let http = builder.build()?;
+
+        let url = format!(
+            "https://music.163.com/weapi/feedback/weblog?csrf_token={}",
+            url_encode_component(&csrf)
+        );
+        let cookie_header = if csrf.is_empty() {
+            format!("os=pc; MUSIC_U={}", music_u)
+        } else {
+            format!("os=pc; MUSIC_U={}; __csrf={}", music_u, csrf)
+        };
+        let request = Request::post(&url)
+            .header("Accept", "*/*")
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .header("Host", "music.163.com")
+            .header("Origin", "https://music.163.com")
+            .header("Referer", "https://music.163.com/")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            )
+            .header("Cookie", cookie_header)
+            .body(form_body)?;
+
+        let mut resp = http.send_async(request).await?;
+        let text = resp.text().await?;
+        let val: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|e| anyhow!("scrobble invalid json ({e}): {text}"))?;
+        let code = val.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
+        if code == 200 {
+            debug!(
+                "听歌记录上报成功: song_id={}, source_id={}, played={}s",
+                song_id, source_id, played_secs
+            );
+            Ok(())
+        } else {
+            Err(anyhow!("scrobble failed (code={}): {}", code, text))
+        }
+    }
+
     pub async fn get_lyrics(&self, si: SongInfo) -> Result<Vec<(u64, String)>> {
         // 歌词文件位置：对歌名、歌手、专辑名均做路径分隔符转义，避免合作曲目带 `/` 导致写入失败
         let safe_name = format!(
@@ -344,9 +429,116 @@ impl Default for NcmClient {
     }
 }
 
+const WEAPI_IV: &[u8] = b"0102030405060708";
+const WEAPI_PRESET_KEY: &[u8] = b"0CoJUm6Qyw8W8jud";
+const WEAPI_BASE62: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const WEAPI_RSA_PUBKEY: &[u8] = b"-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB\n-----END PUBLIC KEY-----";
+
+fn url_encode_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => {
+                out.push_str(&format!("%{:02X}", b));
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn build_scrobble_payload(
+    song_id: u64,
+    source_id: u64,
+    played_secs: u64,
+    csrf: &str,
+) -> String {
+    let source_id_str = if source_id > 0 {
+        source_id.to_string()
+    } else {
+        String::new()
+    };
+    let logs = serde_json::json!([{
+        "action": "play",
+        "json": {
+            "download": 0,
+            "end": "playend",
+            "id": song_id,
+            "sourceId": source_id_str,
+            "time": played_secs,
+            "type": "song",
+            "wifi": 0,
+            "source": "list",
+            "mainsite": 1,
+            "content": "",
+        }
+    }]);
+    serde_json::json!({
+        "logs": logs.to_string(),
+        "csrf_token": csrf,
+    })
+    .to_string()
+}
+
+pub(crate) fn weapi_encrypt(text: &str) -> Result<String> {
+    let key: Vec<u8> = (0..16)
+        .map(|_| WEAPI_BASE62[fastrand::usize(..WEAPI_BASE62.len())])
+        .collect();
+
+    let first = encrypt(
+        Cipher::aes_128_cbc(),
+        WEAPI_PRESET_KEY,
+        Some(WEAPI_IV),
+        text.as_bytes(),
+    )?;
+    let first_b64 = general_purpose::STANDARD.encode(&first);
+
+    let second = encrypt(
+        Cipher::aes_128_cbc(),
+        &key,
+        Some(WEAPI_IV),
+        first_b64.as_bytes(),
+    )?;
+    let params = general_purpose::STANDARD.encode(&second);
+
+    let rev_key: Vec<u8> = key.iter().rev().copied().collect();
+    let rsa = Rsa::public_key_from_pem(WEAPI_RSA_PUBKEY)?;
+    let mut padded = vec![0u8; 128 - rev_key.len()];
+    padded.extend_from_slice(&rev_key);
+    let mut enc_buf = vec![0u8; rsa.size() as usize];
+    rsa.public_encrypt(&padded, &mut enc_buf, Padding::NONE)?;
+    let enc_sec_key = hex::encode(&enc_buf);
+
+    Ok(format!(
+        "params={}&encSecKey={}",
+        url_encode_component(&params),
+        url_encode_component(&enc_sec_key)
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_weapi_encrypt_and_scrobble_payload() {
+        let payload = build_scrobble_payload(123456, 789, 185, "csrf_abc");
+        let parsed: serde_json::Value = serde_json::from_str(&payload).unwrap();
+        assert_eq!(parsed["csrf_token"], "csrf_abc");
+        let logs: serde_json::Value =
+            serde_json::from_str(parsed["logs"].as_str().unwrap()).unwrap();
+        assert_eq!(logs[0]["action"], "play");
+        assert_eq!(logs[0]["json"]["id"], 123456);
+        assert_eq!(logs[0]["json"]["sourceId"], "789");
+        assert_eq!(logs[0]["json"]["time"], 185);
+
+        let form = weapi_encrypt(&payload).unwrap();
+        assert!(form.starts_with("params="));
+        let (_, enc_key) = form.split_once("&encSecKey=").unwrap();
+        assert_eq!(enc_key.len(), 256);
+    }
 
     #[test]
     fn test_sanitize_filename_part() {

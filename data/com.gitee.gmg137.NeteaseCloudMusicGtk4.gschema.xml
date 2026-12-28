@@ -56,6 +56,10 @@
             <default>false</default>
             <summary>Desktop Lyrics</summary>
         </key>
+        <key name="scrobble-history" type="b">
+            <default>true</default>
+            <summary>Sync listening history to NetEase Cloud Music</summary>
+        </key>
         <key name="custom-bg-path" type="s">
             <default>''</default>
             <summary>Custom playlist background image path</summary>

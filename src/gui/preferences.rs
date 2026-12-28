@@ -82,6 +82,12 @@ impl NeteaseCloudMusicGtk4Preferences {
             .flags(SettingsBindFlags::DEFAULT)
             .build();
 
+        let scrobble_history = self.imp().scrobble_history.get();
+        self.settings()
+            .bind("scrobble-history", &scrobble_history, "active")
+            .flags(SettingsBindFlags::DEFAULT)
+            .build();
+
         let bg_opacity_adj = self.imp().bg_opacity_adjustment.get();
         self.settings()
             .bind("custom-bg-opacity", &bg_opacity_adj, "value")
@@ -175,6 +181,8 @@ mod imp {
         pub clear_cache_button: TemplateChild<Button>,
         #[template_child]
         pub desktop_lyrics: TemplateChild<Switch>,
+        #[template_child]
+        pub scrobble_history: TemplateChild<Switch>,
         #[template_child]
         pub custom_bg_row: TemplateChild<adw::ActionRow>,
         #[template_child]

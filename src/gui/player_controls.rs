@@ -26,11 +26,12 @@ use crate::{
     utils::*,
 };
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     fs, path,
     rc::Rc,
     sync::{Arc, Mutex},
     thread,
+    time::Instant,
 };
 
 glib::wrapper! {
@@ -174,6 +175,19 @@ impl PlayerControls {
         let imp = self.imp();
 
         let sender = imp.sender.get().unwrap();
+        // 切换新歌前结算上一首的实际收听时长，满足阈值则上报听歌记录
+        if let Some(rec) = imp.scrobble.borrow_mut().start_track(
+            song_info.id,
+            song_info.album_id,
+            song_info.duration / 1000,
+            Instant::now(),
+        ) {
+            let _ = sender.send_blocking(Action::Scrobble(
+                rec.song_id,
+                rec.source_id,
+                rec.played_secs,
+            ));
+        }
         sender
             .send_blocking(Action::AddToast(gettext_f(
                 "Start playback [{name}] ...",
@@ -316,7 +330,7 @@ impl PlayerControls {
 
         let sender = sender_.clone();
         player_sig.connect_end_of_stream(move |_| {
-            sender.send_blocking(Action::PlayNextSong).unwrap();
+            sender.send_blocking(Action::TrackEndOfStream).unwrap();
         });
 
         let sender = sender_.clone();
@@ -534,6 +548,7 @@ impl PlayerControls {
         imp.duration_label.get().set_label(&duration);
 
         self.set_property("duration", sec);
+        imp.scrobble.borrow_mut().on_duration_updated(sec);
 
         if let Some(mpris) = imp.mpris.get() {
             if let Some(mut si) = self.get_current_song() {
@@ -552,12 +567,21 @@ impl PlayerControls {
         }
     }
 
+    pub fn flush_scrobble(&self, is_eos: bool) -> Option<ScrobbleRecord> {
+        self.imp()
+            .scrobble
+            .borrow_mut()
+            .take_report_if_eligible(is_eos, Instant::now())
+    }
+
     pub fn gst_state_changed(&self, state: PlayState) {
         let imp = self.imp();
         let play_button = imp.play_button.get();
+        let now = Instant::now();
         match state {
             PlayState::Stopped => {
                 play_button.set_icon_name("media-playback-start-symbolic");
+                imp.scrobble.borrow_mut().on_state_changed(false, now);
                 // 同步播放状态，确保保存时反映实际播放情况
                 if let Ok(mut playlist) = imp.playlist.lock() {
                     playlist.set_play_state(false);
@@ -565,12 +589,14 @@ impl PlayerControls {
             }
             PlayState::Paused => {
                 play_button.set_icon_name("media-playback-start-symbolic");
+                imp.scrobble.borrow_mut().on_state_changed(false, now);
                 if let Ok(mut playlist) = imp.playlist.lock() {
                     playlist.set_play_state(false);
                 }
             }
             PlayState::Playing => {
                 play_button.set_icon_name("media-playback-pause-symbolic");
+                imp.scrobble.borrow_mut().on_state_changed(true, now);
                 if let Ok(mut playlist) = imp.playlist.lock() {
                     playlist.set_play_state(true);
                 }
@@ -1293,6 +1319,9 @@ mod imp {
 
         // 快捷键静音前记录的音量，用于再次按 Ctrl+M 恢复
         pub mute_restore_volume: Cell<f64>,
+
+        // 听歌历史打卡状态追踪器（累计实际 Playing 时长，防止暂停/拖动虚增与重复上报）
+        pub scrobble: RefCell<ScrobbleTracker>,
     }
 
     #[glib::object_subclass]
@@ -1687,9 +1716,104 @@ fn load_css() {
     );
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScrobbleRecord {
+    pub song_id: u64,
+    pub source_id: u64,
+    pub played_secs: u64,
+}
+
+#[derive(Debug, Default)]
+pub struct ScrobbleTracker {
+    song_id: u64,
+    source_id: u64,
+    duration_secs: u64,
+    accumulated_ms: u64,
+    playing_since: Option<Instant>,
+    reported: bool,
+}
+
+impl ScrobbleTracker {
+    pub fn start_track(
+        &mut self,
+        song_id: u64,
+        source_id: u64,
+        duration_secs: u64,
+        now: Instant,
+    ) -> Option<ScrobbleRecord> {
+        let prev = self.take_report_if_eligible(false, now);
+        self.song_id = song_id;
+        self.source_id = source_id;
+        self.duration_secs = duration_secs;
+        self.accumulated_ms = 0;
+        self.playing_since = None;
+        self.reported = false;
+        prev
+    }
+
+    pub fn on_state_changed(&mut self, is_playing: bool, now: Instant) {
+        if is_playing {
+            if self.playing_since.is_none() && self.song_id != 0 {
+                self.playing_since = Some(now);
+            }
+        } else if let Some(since) = self.playing_since.take() {
+            self.accumulated_ms = self
+                .accumulated_ms
+                .saturating_add(now.saturating_duration_since(since).as_millis() as u64);
+        }
+    }
+
+    pub fn on_duration_updated(&mut self, duration_secs: u64) {
+        if duration_secs > 0 {
+            self.duration_secs = duration_secs;
+        }
+    }
+
+    pub fn take_report_if_eligible(
+        &mut self,
+        is_eos: bool,
+        now: Instant,
+    ) -> Option<ScrobbleRecord> {
+        if self.song_id == 0 || self.reported {
+            return None;
+        }
+        if let Some(since) = self.playing_since.take() {
+            self.accumulated_ms = self
+                .accumulated_ms
+                .saturating_add(now.saturating_duration_since(since).as_millis() as u64);
+        }
+        let played_secs = self.accumulated_ms / 1000;
+        let eligible = if is_eos {
+            played_secs >= 5
+        } else {
+            let half_threshold = if self.duration_secs > 0 {
+                (self.duration_secs / 2).max(10)
+            } else {
+                30
+            };
+            played_secs >= 30 || played_secs >= half_threshold
+        };
+        if !eligible {
+            return None;
+        }
+        self.reported = true;
+        let clamped_secs = if self.duration_secs > 0 {
+            played_secs.clamp(1, self.duration_secs)
+        } else {
+            played_secs.max(1)
+        };
+        Some(ScrobbleRecord {
+            song_id: self.song_id,
+            source_id: self.source_id,
+            played_secs: clamped_secs,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::extract_primary_artist;
+    use super::{ScrobbleRecord, ScrobbleTracker, extract_primary_artist};
+    use std::time::{Duration, Instant};
 
     #[test]
     fn test_extract_primary_artist() {
@@ -1703,5 +1827,49 @@ mod tests {
             Some("Taylor Swift".to_string())
         );
         assert_eq!(extract_primary_artist("   "), None);
+    }
+
+    #[test]
+    fn test_scrobble_tracker_thresholds_and_pause() {
+        let t0 = Instant::now();
+        let mut tracker = ScrobbleTracker::default();
+        assert_eq!(tracker.start_track(100, 10, 200, t0), None);
+        tracker.on_state_changed(true, t0);
+        // 播放 12 秒后暂停 60 秒再切歌：实际收听仅 12 秒，不达 30 秒也不达一半(100s)，不上报
+        tracker.on_state_changed(false, t0 + Duration::from_secs(12));
+        assert_eq!(
+            tracker.start_track(200, 20, 40, t0 + Duration::from_secs(72)),
+            None
+        );
+
+        // 第二首 40 秒，实际听 22 秒（超过一半 20s）后切歌 -> 应上报
+        let t1 = t0 + Duration::from_secs(72);
+        tracker.on_state_changed(true, t1);
+        let rec = tracker.start_track(300, 30, 180, t1 + Duration::from_secs(22));
+        assert_eq!(
+            rec,
+            Some(ScrobbleRecord {
+                song_id: 200,
+                source_id: 20,
+                played_secs: 22,
+            })
+        );
+
+        // 第三首自然播完且只上报一次（重复调用返回 None）
+        let t2 = t1 + Duration::from_secs(22);
+        tracker.on_state_changed(true, t2);
+        let eos_rec = tracker.take_report_if_eligible(true, t2 + Duration::from_secs(180));
+        assert_eq!(
+            eos_rec,
+            Some(ScrobbleRecord {
+                song_id: 300,
+                source_id: 30,
+                played_secs: 180,
+            })
+        );
+        assert_eq!(
+            tracker.take_report_if_eligible(true, t2 + Duration::from_secs(185)),
+            None
+        );
     }
 }
