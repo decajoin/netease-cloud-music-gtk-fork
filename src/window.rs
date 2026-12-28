@@ -1137,15 +1137,15 @@ impl NeteaseCloudMusicGtk4Window {
         let window = self;
 
         let res = match search_type {
-            SearchType::Song => ncmapi
-                .client
-                .search_song(text, offset, limit)
-                .await
-                .map(|res| {
+            SearchType::Song => match ncmapi.client.search_song(text, offset, limit).await {
+                Ok(mut res) => {
+                    ncmapi.enrich_song_covers(&mut res).await;
                     debug!("搜索歌曲：{:?}", res);
                     let likes = window.get_song_likes(&res);
-                    SearchResult::Songs(res, likes)
-                }),
+                    Ok(SearchResult::Songs(res, likes))
+                }
+                Err(err) => Err(err),
+            },
             SearchType::Singer => {
                 ncmapi
                     .client
@@ -1157,15 +1157,19 @@ impl NeteaseCloudMusicGtk4Window {
                     })
             }
             SearchType::SingerSongs => match text.parse::<u64>() {
-                Ok(singer_id) => ncmapi
+                Ok(singer_id) => match ncmapi
                     .client
                     .singer_all_songs(singer_id, "hot", offset, limit)
                     .await
-                    .map(|res| {
+                {
+                    Ok(mut res) => {
+                        ncmapi.enrich_song_covers(&mut res).await;
                         debug!("分页获取歌手全部单曲：{:?}", res);
                         let likes = window.get_song_likes(&res);
-                        SearchResult::Songs(res, likes)
-                    }),
+                        Ok(SearchResult::Songs(res, likes))
+                    }
+                    Err(err) => Err(err),
+                },
                 Err(err) => Err(anyhow::anyhow!("invalid singer_id: {err}")),
             },
             SearchType::Album => ncmapi
@@ -1176,17 +1180,15 @@ impl NeteaseCloudMusicGtk4Window {
                     debug!("搜索专辑：{:?}", res);
                     SearchResult::SongLists(res)
                 }),
-            SearchType::Lyrics => {
-                ncmapi
-                    .client
-                    .search_lyrics(text, offset, limit)
-                    .await
-                    .map(|res| {
-                        debug!("搜索歌词：{:?}", res);
-                        let likes = window.get_song_likes(&res);
-                        SearchResult::Songs(res, likes)
-                    })
-            }
+            SearchType::Lyrics => match ncmapi.client.search_lyrics(text, offset, limit).await {
+                Ok(mut res) => {
+                    ncmapi.enrich_song_covers(&mut res).await;
+                    debug!("搜索歌词：{:?}", res);
+                    let likes = window.get_song_likes(&res);
+                    Ok(SearchResult::Songs(res, likes))
+                }
+                Err(err) => Err(err),
+            },
             SearchType::SongList => ncmapi
                 .client
                 .search_songlist(text, offset, limit)

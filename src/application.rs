@@ -1431,7 +1431,8 @@ impl NeteaseCloudMusicGtk4Application {
                         _ => ncmapi.client.singer_songs(singer.id).await,
                     };
                     match res {
-                        Ok(sis) => {
+                        Ok(mut sis) => {
+                            ncmapi.enrich_song_covers(&mut sis).await;
                             debug!("获取歌手单曲：{:?}", sis);
                             if let Some(page) = page.upgrade() {
                                 window.update_search_song_page(page, sis);
@@ -1639,7 +1640,8 @@ impl NeteaseCloudMusicGtk4Application {
                 let sender = imp.sender.clone();
                 MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
                     match ncmapi.client.user_cloud_disk().await {
-                        Ok(sis) => {
+                        Ok(mut sis) => {
+                            ncmapi.enrich_song_covers(&mut sis).await;
                             debug!("获取云盘音乐：{:?}", sis);
                             if let Some(page) = page.upgrade() {
                                 window.update_search_song_page(page, sis);

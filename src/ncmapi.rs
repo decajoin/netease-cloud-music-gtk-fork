@@ -105,6 +105,49 @@ pub struct PlayRecordItem {
     pub score: u32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommentReply {
+    pub user_name: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct SongComment {
+    pub comment_id: u64,
+    pub user_id: u64,
+    pub user_name: String,
+    pub avatar_url: String,
+    pub content: String,
+    pub time_str: String,
+    pub time_ms: i64,
+    pub liked_count: u64,
+    pub ip_location: Option<String>,
+    pub be_replied: Option<CommentReply>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SongCommentsPage {
+    pub total: u64,
+    pub more: bool,
+    pub hot_comments: Vec<SongComment>,
+    pub comments: Vec<SongComment>,
+}
+
+#[derive(Debug, Clone)]
+pub struct UserPlaylistBrief {
+    pub id: u64,
+    pub name: String,
+    pub cover_img_url: String,
+    pub track_count: u64,
+    pub special_type: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlaylistTrackOpResult {
+    Added,
+    AlreadyExists,
+}
+
 const COOKIE_FILE: &str = "cookies.json";
 const MAX_CONS: usize = 32;
 
@@ -299,31 +342,39 @@ impl NcmClient {
             .await
     }
 
-    /// 向网易云 `/weapi/feedback/weblog` 上报听歌打卡记录，同步最近播放、听歌排行与年度报告。
-    pub async fn scrobble(&self, song_id: u64, source_id: u64, played_secs: u64) -> Result<()> {
-        if song_id == 0 || played_secs == 0 {
-            return Ok(());
-        }
-        let Some(cookie_jar) = self.client.cookie_jar() else {
-            return Ok(());
-        };
+    async fn weapi_post(
+        &self,
+        path: &str,
+        mut payload: serde_json::Value,
+        require_login: bool,
+        timeout_secs: u64,
+    ) -> Result<String> {
         let base_uri: isahc::http::Uri = "https://music.163.com/".parse()?;
-        let music_u = cookie_jar
-            .get_by_name(&base_uri, "MUSIC_U")
-            .map(|c| c.value().to_string())
-            .filter(|v| !v.is_empty());
-        let Some(music_u) = music_u else {
-            return Ok(());
+        let (music_u, csrf) = if let Some(cookie_jar) = self.client.cookie_jar() {
+            let music_u = cookie_jar
+                .get_by_name(&base_uri, "MUSIC_U")
+                .map(|c| c.value().to_string())
+                .filter(|v| !v.is_empty());
+            let csrf = cookie_jar
+                .get_by_name(&base_uri, "__csrf")
+                .map(|c| c.value().to_string())
+                .unwrap_or_default();
+            (music_u, csrf)
+        } else {
+            (None, String::new())
         };
-        let csrf = cookie_jar
-            .get_by_name(&base_uri, "__csrf")
-            .map(|c| c.value().to_string())
-            .unwrap_or_default();
 
-        let payload = build_scrobble_payload(song_id, source_id, played_secs, &csrf);
-        let form_body = weapi_encrypt(&payload)?;
+        if require_login && music_u.is_none() {
+            return Err(anyhow!("missing MUSIC_U cookie"));
+        }
 
-        let mut builder = HttpClient::builder().timeout(Duration::from_secs(10));
+        if let Some(obj) = payload.as_object_mut() {
+            obj.entry("csrf_token".to_string())
+                .or_insert_with(|| serde_json::Value::String(csrf.clone()));
+        }
+        let form_body = weapi_encrypt(&payload.to_string())?;
+
+        let mut builder = HttpClient::builder().timeout(Duration::from_secs(timeout_secs));
         if let Some(proxy) = &self.proxy {
             if let Ok(uri) = proxy.parse() {
                 builder = builder.proxy(Some(uri));
@@ -332,14 +383,19 @@ impl NcmClient {
         let http = builder.build()?;
 
         let url = format!(
-            "https://music.163.com/weapi/feedback/weblog?csrf_token={}",
+            "https://music.163.com{}?csrf_token={}",
+            path,
             url_encode_component(&csrf)
         );
-        let cookie_header = if csrf.is_empty() {
-            format!("os=pc; MUSIC_U={}", music_u)
-        } else {
-            format!("os=pc; MUSIC_U={}; __csrf={}", music_u, csrf)
-        };
+        let mut cookie_parts = vec!["os=pc".to_string()];
+        if let Some(mu) = music_u {
+            cookie_parts.push(format!("MUSIC_U={}", mu));
+        }
+        if !csrf.is_empty() {
+            cookie_parts.push(format!("__csrf={}", csrf));
+        }
+        let cookie_header = cookie_parts.join("; ");
+
         let request = Request::post(&url)
             .header("Accept", "*/*")
             .header("Content-Type", "application/x-www-form-urlencoded")
@@ -354,7 +410,36 @@ impl NcmClient {
             .body(form_body)?;
 
         let mut resp = http.send_async(request).await?;
-        let text = resp.text().await?;
+        Ok(resp.text().await?)
+    }
+
+    /// 向网易云 `/weapi/feedback/weblog` 上报听歌打卡记录，同步最近播放、听歌排行与年度报告。
+    pub async fn scrobble(&self, song_id: u64, source_id: u64, played_secs: u64) -> Result<()> {
+        if song_id == 0 || played_secs == 0 {
+            return Ok(());
+        }
+        let Some(cookie_jar) = self.client.cookie_jar() else {
+            return Ok(());
+        };
+        let base_uri: isahc::http::Uri = "https://music.163.com/".parse()?;
+        if cookie_jar
+            .get_by_name(&base_uri, "MUSIC_U")
+            .map(|c| c.value().to_string())
+            .filter(|v| !v.is_empty())
+            .is_none()
+        {
+            return Ok(());
+        }
+        let csrf = cookie_jar
+            .get_by_name(&base_uri, "__csrf")
+            .map(|c| c.value().to_string())
+            .unwrap_or_default();
+
+        let payload_str = build_scrobble_payload(song_id, source_id, played_secs, &csrf);
+        let payload: serde_json::Value = serde_json::from_str(&payload_str)?;
+        let text = self
+            .weapi_post("/weapi/feedback/weblog", payload, true, 10)
+            .await?;
         let val: serde_json::Value = serde_json::from_str(&text)
             .map_err(|e| anyhow!("scrobble invalid json ({e}): {text}"))?;
         let code = val.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
@@ -378,62 +463,143 @@ impl NcmClient {
         if uid == 0 {
             return Err(anyhow!("user not logged in"));
         }
-        let cookie_jar = self
-            .client
-            .cookie_jar()
-            .ok_or_else(|| anyhow!("missing cookie jar"))?;
-        let base_uri: isahc::http::Uri = "https://music.163.com/".parse()?;
-        let music_u = cookie_jar
-            .get_by_name(&base_uri, "MUSIC_U")
-            .map(|c| c.value().to_string())
-            .filter(|v| !v.is_empty())
-            .ok_or_else(|| anyhow!("missing MUSIC_U cookie"))?;
-        let csrf = cookie_jar
-            .get_by_name(&base_uri, "__csrf")
-            .map(|c| c.value().to_string())
-            .unwrap_or_default();
+        let text = self
+            .weapi_post(
+                "/weapi/v1/play/record",
+                serde_json::json!({
+                    "uid": uid,
+                    "type": record_type as i32,
+                }),
+                true,
+                15,
+            )
+            .await?;
+        parse_play_record_response(&text, record_type)
+    }
 
-        let payload = serde_json::json!({
-            "uid": uid,
-            "type": record_type as i32,
-            "csrf_token": csrf,
-        })
-        .to_string();
-        let form_body = weapi_encrypt(&payload)?;
+    /// 获取歌曲评论（含精彩热评与最新评论，支持分页）。
+    pub async fn song_comments(
+        &self,
+        song_id: u64,
+        offset: u32,
+        limit: u32,
+    ) -> Result<SongCommentsPage> {
+        if song_id == 0 {
+            return Ok(SongCommentsPage::default());
+        }
+        let rid = format!("R_SO_4_{}", song_id);
+        let path = format!("/weapi/v1/resource/comments/{}", rid);
+        let text = self
+            .weapi_post(
+                &path,
+                serde_json::json!({
+                    "rid": rid,
+                    "offset": offset,
+                    "limit": limit,
+                    "total": offset == 0,
+                    "beforeTime": 0,
+                }),
+                false,
+                15,
+            )
+            .await?;
+        parse_song_comments_response(&text)
+    }
 
-        let mut builder = HttpClient::builder().timeout(Duration::from_secs(15));
-        if let Some(proxy) = &self.proxy {
-            if let Ok(uri) = proxy.parse() {
-                builder = builder.proxy(Some(uri));
+    /// 获取用户自己创建的歌单列表（过滤掉他人歌单，用于「添加到歌单」弹窗）。
+    pub async fn user_created_playlists(&self, uid: u64) -> Result<Vec<UserPlaylistBrief>> {
+        if uid == 0 {
+            return Err(anyhow!("user not logged in"));
+        }
+        let text = self
+            .weapi_post(
+                "/weapi/user/playlist",
+                serde_json::json!({
+                    "uid": uid,
+                    "offset": 0,
+                    "limit": 200,
+                    "includeVideo": true,
+                }),
+                true,
+                15,
+            )
+            .await?;
+        parse_user_created_playlists(&text, uid)
+    }
+
+    /// 将指定歌曲添加到用户自建歌单中。
+    pub async fn playlist_add_tracks(
+        &self,
+        playlist_id: u64,
+        song_ids: &[u64],
+    ) -> Result<PlaylistTrackOpResult> {
+        if playlist_id == 0 || song_ids.is_empty() {
+            return Err(anyhow!("invalid playlist or song ids"));
+        }
+        let track_ids_str = serde_json::to_string(song_ids)?;
+        let text = self
+            .weapi_post(
+                "/weapi/playlist/tracks",
+                serde_json::json!({
+                    "op": "add",
+                    "pid": playlist_id,
+                    "trackIds": track_ids_str,
+                    "imme": "true",
+                }),
+                true,
+                15,
+            )
+            .await?;
+        parse_playlist_tracks_response(&text)
+    }
+
+    /// 批量补齐缺失或占位封面图（歌手全部单曲、云盘音乐、搜索接口常不返回真实 `al.picUrl`）。
+    pub async fn enrich_song_covers(&self, songs: &mut [SongInfo]) {
+        let mut missing_ids: Vec<u64> = Vec::new();
+        for s in songs.iter() {
+            if s.id != 0 && needs_cover_enrichment(&s.pic_url) {
+                missing_ids.push(s.id);
             }
         }
-        let http = builder.build()?;
+        if missing_ids.is_empty() {
+            return;
+        }
+        missing_ids.sort_unstable();
+        missing_ids.dedup();
 
-        let url = format!(
-            "https://music.163.com/weapi/v1/play/record?csrf_token={}",
-            url_encode_component(&csrf)
-        );
-        let cookie_header = if csrf.is_empty() {
-            format!("os=pc; MUSIC_U={}", music_u)
-        } else {
-            format!("os=pc; MUSIC_U={}; __csrf={}", music_u, csrf)
-        };
-        let request = Request::post(&url)
-            .header("Accept", "*/*")
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .header("Host", "music.163.com")
-            .header("Origin", "https://music.163.com")
-            .header("Referer", "https://music.163.com/")
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            )
-            .header("Cookie", cookie_header)
-            .body(form_body)?;
+        let mut detail_map: std::collections::HashMap<u64, SongInfo> =
+            std::collections::HashMap::with_capacity(missing_ids.len());
+        for chunk in missing_ids.chunks(200) {
+            match self.client.songs_detail(chunk).await {
+                Ok(details) => {
+                    for d in details {
+                        if !d.pic_url.is_empty() {
+                            detail_map.insert(d.id, d);
+                        }
+                    }
+                }
+                Err(err) => {
+                    log::warn!("批量补齐歌曲封面详情失败: {err:?}");
+                }
+            }
+        }
 
-        let mut resp = http.send_async(request).await?;
-        let text = resp.text().await?;
-        parse_play_record_response(&text, record_type)
+        if detail_map.is_empty() {
+            return;
+        }
+        for s in songs.iter_mut() {
+            if let Some(d) = detail_map.get(&s.id) {
+                if needs_cover_enrichment(&s.pic_url) && !d.pic_url.is_empty() {
+                    s.pic_url = d.pic_url.clone();
+                }
+                if s.album_id == 0 && d.album_id != 0 {
+                    s.album_id = d.album_id;
+                }
+                if (s.album.is_empty() || s.album == "unknown") && !d.album.is_empty() {
+                    s.album = d.album.clone();
+                }
+            }
+        }
     }
 
     pub async fn get_lyrics(&self, si: SongInfo) -> Result<Vec<(u64, String)>> {
@@ -729,9 +895,307 @@ pub(crate) fn parse_play_record_response(
     Ok(items)
 }
 
+pub(crate) fn needs_cover_enrichment(pic_url: &str) -> bool {
+    let trimmed = pic_url.trim();
+    trimmed.is_empty() || trimmed.contains("5639395138885805")
+}
+
+fn parse_single_comment(entry: &serde_json::Value) -> Option<SongComment> {
+    let comment_id = entry.get("commentId").and_then(|v| v.as_u64())?;
+    let content = entry
+        .get("content")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if content.is_empty() {
+        return None;
+    }
+    let user = entry.get("user");
+    let user_id = user
+        .and_then(|u| u.get("userId"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let user_name = user
+        .and_then(|u| u.get("nickname"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("网易云用户")
+        .to_string();
+    let avatar_url = user
+        .and_then(|u| u.get("avatarUrl"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let time_ms = entry.get("time").and_then(|v| v.as_i64()).unwrap_or(0);
+    let time_str = entry
+        .get("timeStr")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| {
+            if time_ms > 0 {
+                use chrono::TimeZone;
+                chrono::Local
+                    .timestamp_millis_opt(time_ms)
+                    .single()
+                    .map(|dt| dt.format("%Y-%m-%d").to_string())
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            }
+        });
+    let liked_count = entry
+        .get("likedCount")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let ip_location = entry
+        .get("ipLocation")
+        .and_then(|ip| ip.get("location"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    let be_replied = entry
+        .get("beReplied")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.first())
+        .and_then(|r| {
+            let reply_content = r.get("content").and_then(|v| v.as_str())?.trim();
+            if reply_content.is_empty() {
+                return None;
+            }
+            let reply_user = r
+                .get("user")
+                .and_then(|u| u.get("nickname"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("用户");
+            Some(CommentReply {
+                user_name: reply_user.to_string(),
+                content: reply_content.to_string(),
+            })
+        });
+
+    Some(SongComment {
+        comment_id,
+        user_id,
+        user_name,
+        avatar_url,
+        content,
+        time_str,
+        time_ms,
+        liked_count,
+        ip_location,
+        be_replied,
+    })
+}
+
+pub(crate) fn parse_song_comments_response(text: &str) -> Result<SongCommentsPage> {
+    let val: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| anyhow!("song comments invalid json ({e})"))?;
+    let code = val.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
+    if code != 200 {
+        let msg = val
+            .get("msg")
+            .or_else(|| val.get("message"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("request failed");
+        return Err(anyhow!("song comments failed (code={}): {}", code, msg));
+    }
+    let total = val.get("total").and_then(|v| v.as_u64()).unwrap_or(0);
+    let more = val.get("more").and_then(|v| v.as_bool()).unwrap_or(false);
+    let hot_comments = val
+        .get("hotComments")
+        .and_then(|v| v.as_array())
+        .map(|arr| arr.iter().filter_map(parse_single_comment).collect())
+        .unwrap_or_default();
+    let comments = val
+        .get("comments")
+        .and_then(|v| v.as_array())
+        .map(|arr| arr.iter().filter_map(parse_single_comment).collect())
+        .unwrap_or_default();
+    Ok(SongCommentsPage {
+        total,
+        more,
+        hot_comments,
+        comments,
+    })
+}
+
+pub(crate) fn parse_user_created_playlists(
+    text: &str,
+    uid: u64,
+) -> Result<Vec<UserPlaylistBrief>> {
+    let val: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| anyhow!("user playlist invalid json ({e})"))?;
+    let code = val.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
+    if code != 200 {
+        let msg = val
+            .get("msg")
+            .or_else(|| val.get("message"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("request failed");
+        return Err(anyhow!("user playlist failed (code={}): {}", code, msg));
+    }
+    let Some(arr) = val.get("playlist").and_then(|v| v.as_array()) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for entry in arr {
+        let creator_id = entry
+            .get("creator")
+            .and_then(|c| c.get("userId"))
+            .and_then(|v| v.as_u64())
+            .or_else(|| entry.get("userId").and_then(|v| v.as_u64()))
+            .unwrap_or(0);
+        if creator_id != uid {
+            continue;
+        }
+        let id = entry.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
+        if id == 0 {
+            continue;
+        }
+        let name = entry
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let cover_img_url = entry
+            .get("coverImgUrl")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let track_count = entry
+            .get("trackCount")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let special_type = entry
+            .get("specialType")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        out.push(UserPlaylistBrief {
+            id,
+            name,
+            cover_img_url,
+            track_count,
+            special_type,
+        });
+    }
+    Ok(out)
+}
+
+pub(crate) fn parse_playlist_tracks_response(text: &str) -> Result<PlaylistTrackOpResult> {
+    let val: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| anyhow!("playlist tracks invalid json ({e})"))?;
+    let status = val
+        .get("body")
+        .and_then(|b| b.get("code"))
+        .and_then(|v| v.as_i64())
+        .or_else(|| val.get("code").and_then(|v| v.as_i64()))
+        .unwrap_or(-1);
+    match status {
+        200 => Ok(PlaylistTrackOpResult::Added),
+        502 => Ok(PlaylistTrackOpResult::AlreadyExists),
+        code => {
+            let msg = val
+                .get("body")
+                .and_then(|b| b.get("message"))
+                .or_else(|| val.get("message"))
+                .or_else(|| val.get("msg"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("request failed");
+            Err(anyhow!("playlist tracks failed (code={}): {}", code, msg))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_song_comments_response() {
+        let json = r#"{
+            "code": 200,
+            "total": 12345,
+            "more": true,
+            "hotComments": [
+                {
+                    "commentId": 9001,
+                    "content": "前奏一响青春回来了",
+                    "time": 1700000000000,
+                    "timeStr": "2023-11-15",
+                    "likedCount": 8842,
+                    "ipLocation": {"location": "上海"},
+                    "user": {"userId": 42, "nickname": "阿晴", "avatarUrl": "https://img/a.jpg"},
+                    "beReplied": [
+                        {"user": {"nickname": "老王"}, "content": "确实经典"}
+                    ]
+                }
+            ],
+            "comments": [
+                {
+                    "commentId": 9002,
+                    "content": "深夜单曲循环中",
+                    "time": 1710000000000,
+                    "timeStr": "昨天 23:10",
+                    "likedCount": 3,
+                    "user": {"userId": 43, "nickname": "夜猫", "avatarUrl": ""}
+                }
+            ]
+        }"#;
+        let page = parse_song_comments_response(json).unwrap();
+        assert_eq!(page.total, 12345);
+        assert!(page.more);
+        assert_eq!(page.hot_comments.len(), 1);
+        assert_eq!(page.hot_comments[0].user_name, "阿晴");
+        assert_eq!(page.hot_comments[0].liked_count, 8842);
+        assert_eq!(page.hot_comments[0].ip_location.as_deref(), Some("上海"));
+        assert_eq!(
+            page.hot_comments[0].be_replied.as_ref().unwrap().user_name,
+            "老王"
+        );
+        assert_eq!(page.comments.len(), 1);
+        assert_eq!(page.comments[0].time_str, "昨天 23:10");
+    }
+
+    #[test]
+    fn test_parse_user_created_playlists_and_tracks_op() {
+        let json = r#"{
+            "code": 200,
+            "playlist": [
+                {"id": 10, "name": "我喜欢的音乐", "trackCount": 120, "specialType": 5, "coverImgUrl": "https://img/1.jpg", "creator": {"userId": 777}},
+                {"id": 11, "name": "深夜民谣", "trackCount": 24, "specialType": 0, "coverImgUrl": "https://img/2.jpg", "creator": {"userId": 777}},
+                {"id": 12, "name": "别人的歌单", "trackCount": 80, "specialType": 0, "coverImgUrl": "https://img/3.jpg", "creator": {"userId": 999}}
+            ]
+        }"#;
+        let pls = parse_user_created_playlists(json, 777).unwrap();
+        assert_eq!(pls.len(), 2);
+        assert_eq!(pls[0].id, 10);
+        assert_eq!(pls[1].name, "深夜民谣");
+        assert_eq!(pls[1].track_count, 24);
+
+        assert_eq!(
+            parse_playlist_tracks_response(r#"{"code": 200, "status": 200}"#).unwrap(),
+            PlaylistTrackOpResult::Added
+        );
+        assert_eq!(
+            parse_playlist_tracks_response(r#"{"code": 502, "message": "歌单内歌曲重复"}"#).unwrap(),
+            PlaylistTrackOpResult::AlreadyExists
+        );
+        assert!(parse_playlist_tracks_response(r#"{"code": 401, "msg": "需要登录"}"#).is_err());
+    }
+
+    #[test]
+    fn test_needs_cover_enrichment() {
+        assert!(needs_cover_enrichment(""));
+        assert!(needs_cover_enrichment("   "));
+        assert!(needs_cover_enrichment(
+            "https://p1.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg"
+        ));
+        assert!(!needs_cover_enrichment(
+            "https://p2.music.126.net/abc/109951165432109876.jpg"
+        ));
+    }
 
     #[test]
     fn test_parse_play_record_response() {
