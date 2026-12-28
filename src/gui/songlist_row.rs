@@ -6,30 +6,31 @@
 use crate::{application::Action, path::CACHE, utils::setup_ellipsis_tooltip};
 use async_channel::Sender;
 use gettextrs::gettext;
-use glib::{ParamSpec, ParamSpecBoolean, SendWeakRef, Value};
+use glib::{
+    ParamSpec, ParamSpecBoolean, SendWeakRef, SignalHandlerId, Value, subclass::Signal,
+};
 use gtk::{CompositeTemplate, gdk, glib, prelude::*, subclass::prelude::*, *};
 use ncm_api::{SongCopyright, SongInfo, SongList, SongQuality};
 use once_cell::sync::{Lazy, OnceCell};
 use std::{
     cell::{Cell, RefCell},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
 glib::wrapper! {
     pub struct SonglistRow(ObjectSubclass<imp::SonglistRow>)
-        @extends Widget, ListBoxRow,
-        @implements Accessible, Actionable, Buildable, ConstraintTarget;
+        @extends Widget, Box,
+        @implements Accessible, Buildable, ConstraintTarget, Orientable;
 }
 
 impl SonglistRow {
-    pub fn new(sender: Sender<Action>, si: &SongInfo) -> Self {
+    pub fn new(sender: Sender<Action>) -> Self {
         let obj: Self = glib::Object::new();
         let imp = obj.imp();
         if imp.sender.get().is_none() {
             imp.sender.set(sender).unwrap();
         }
-        obj.set_from_song_info(si);
         obj.setup_tooltips();
         obj
     }
@@ -44,7 +45,7 @@ impl SonglistRow {
         self.update_badges(si);
 
         let playable = si.copyright.playable();
-        self.set_activatable(playable);
+        self.imp().playable.set(playable);
         if playable {
             self.remove_css_class("song-row-unavailable");
         } else {
@@ -52,18 +53,24 @@ impl SonglistRow {
         }
     }
 
+    pub fn is_playable(&self) -> bool {
+        self.imp().playable.get()
+    }
+
+    pub fn not_ignore_grey(&self) -> bool {
+        self.imp().not_ignore_grey.get()
+    }
+
+    pub fn set_not_ignore_grey(&self, val: bool) {
+        self.imp().not_ignore_grey.set(val);
+    }
+
     pub fn set_index(&self, index: usize) {
-        self.imp()
-            .index_label
-            .set_label(&format!("{:02}", index));
+        self.imp().index_label.set_label(&format!("{:02}", index));
     }
 
     pub fn set_compact(&self, compact: bool) {
         self.imp().album_box.set_visible(!compact);
-    }
-
-    pub fn not_ignore_grey(&self) -> bool {
-        self.property("not_ignore_grey")
     }
 
     pub fn get_song_info(&self) -> Option<SongInfo> {
@@ -82,26 +89,15 @@ impl SonglistRow {
     }
 
     pub fn set_like_button_visible(&self, visible: bool) {
-        let imp = self.imp();
-        imp.like_button.set_visible(visible);
+        self.imp().like_button.set_visible(visible);
     }
 
     pub fn set_album_button_visible(&self, visible: bool) {
-        let imp = self.imp();
-        imp.album_button.set_visible(visible);
+        self.imp().album_button.set_visible(visible);
     }
 
     pub fn set_remove_button_visible(&self, visible: bool) {
-        let imp = self.imp();
-        imp.remove_button.set_visible(visible);
-    }
-
-    pub fn thumb_requested(&self) -> bool {
-        self.imp().thumb_requested.get()
-    }
-
-    pub fn mark_thumb_requested(&self) {
-        self.imp().thumb_requested.set(true);
+        self.imp().remove_button.set_visible(visible);
     }
 
     pub fn thumb_cache_info(&self) -> Option<(String, PathBuf)> {
@@ -119,10 +115,54 @@ impl SonglistRow {
         Some((si.pic_url.clone(), path))
     }
 
+    pub fn set_expected_cover_path(&self, path: Option<PathBuf>) {
+        self.imp().expected_cover_path.replace(path);
+    }
+
+    pub fn matches_cover_path(&self, path: &Path) -> bool {
+        self.imp()
+            .expected_cover_path
+            .borrow()
+            .as_deref()
+            == Some(path)
+    }
+
+    pub fn set_cover_placeholder(&self) {
+        let img = self.imp().cover_image.get();
+        img.set_icon_name(Some("audio-x-generic-symbolic"));
+        img.set_pixel_size(18);
+        img.set_opacity(0.45);
+    }
+
     pub fn set_cover_texture(&self, texture: &gdk::Texture) {
-        let imp = self.imp();
-        imp.cover_image.set_paintable(Some(texture));
-        imp.cover_stack.set_visible_child_name("image");
+        let img = self.imp().cover_image.get();
+        img.set_pixel_size(40);
+        img.set_opacity(1.0);
+        img.set_paintable(Some(texture));
+    }
+
+    pub fn store_item_handlers(&self, item: glib::WeakRef<glib::Object>, ids: Vec<SignalHandlerId>) {
+        self.clear_item_handlers();
+        self.imp().bound_item.replace(Some((item, ids)));
+    }
+
+    pub fn clear_item_handlers(&self) {
+        if let Some((item_weak, ids)) = self.imp().bound_item.borrow_mut().take() {
+            if let Some(item) = item_weak.upgrade() {
+                for id in ids {
+                    item.disconnect(id);
+                }
+            }
+        }
+        self.imp().expected_cover_path.replace(None);
+    }
+
+    pub fn connect_activated<F: Fn(&Self) + 'static>(&self, f: F) -> SignalHandlerId {
+        self.connect_local("activated", false, move |args| {
+            let row = args[0].get::<Self>().unwrap();
+            f(&row);
+            None
+        })
     }
 
     fn set_name(&self, label: &str) {
@@ -131,19 +171,16 @@ impl SonglistRow {
     }
 
     fn set_singer(&self, label: &str) {
-        let imp = self.imp();
-        imp.artist_label.set_label(label);
+        self.imp().artist_label.set_label(label);
     }
 
     fn set_album(&self, label: &str) {
-        let imp = self.imp();
-        imp.album_label.set_label(label);
+        self.imp().album_label.set_label(label);
     }
 
     fn set_duration(&self, duration: u64) {
-        let imp = self.imp();
         let label = format!("{:0>2}:{:0>2}", duration / 1000 / 60, duration / 1000 % 60);
-        imp.duration_label.set_label(&label);
+        self.imp().duration_label.set_label(&label);
     }
 
     fn update_badges(&self, si: &SongInfo) {
@@ -181,21 +218,20 @@ impl SonglistRow {
 
     fn setup_tooltips(&self) {
         let imp = self.imp();
-        // title_label 使用 Pango markup，自定义纯文本省略提示
         let title_label = imp.title_label.get();
-        let song_info = imp.song_info.borrow().clone();
-        if let Some(si) = song_info {
-            let plain_name = si.name;
-            title_label.set_has_tooltip(true);
-            title_label.connect_query_tooltip(move |label, _x, _y, _kb, tooltip| {
-                if label.layout().is_ellipsized() {
-                    tooltip.set_text(Some(&plain_name));
-                    true
-                } else {
-                    false
+        let row_weak = self.downgrade();
+        title_label.set_has_tooltip(true);
+        title_label.connect_query_tooltip(move |label, _x, _y, _kb, tooltip| {
+            if label.layout().is_ellipsized() {
+                if let Some(row) = row_weak.upgrade() {
+                    if let Some(si) = row.get_song_info() {
+                        tooltip.set_text(Some(&si.name));
+                        return true;
+                    }
                 }
-            });
-        }
+            }
+            false
+        });
         for label in [imp.artist_label.get(), imp.album_label.get()] {
             setup_ellipsis_tooltip(&label);
         }
@@ -206,34 +242,45 @@ impl SonglistRow {
 impl SonglistRow {
     #[template_callback]
     fn on_click(&self) {
-        self.emit_activate();
+        self.emit_by_name::<()>("activated", &[]);
     }
 
     #[template_callback]
     fn play_next_button_clicked_cb(&self) {
-        if !self.is_activatable() && !self.not_ignore_grey() {
+        if !self.is_playable() && !self.not_ignore_grey() {
             return;
         }
         let imp = self.imp();
-        let sender = imp.sender.get().unwrap();
-        let si = { imp.song_info.borrow().clone().unwrap() };
+        let Some(sender) = imp.sender.get() else {
+            return;
+        };
+        let Some(si) = imp.song_info.borrow().clone() else {
+            return;
+        };
         sender.send_blocking(Action::AddPlayNext(si)).unwrap();
     }
 
     #[template_callback]
     fn like_button_clicked_cb(&self) {
         let imp = self.imp();
-        let sender = imp.sender.get().unwrap();
-        let si = { imp.song_info.borrow().clone().unwrap() };
+        let Some(sender) = imp.sender.get() else {
+            return;
+        };
+        let Some(si) = imp.song_info.borrow().clone() else {
+            return;
+        };
         let s_send = SendWeakRef::from(self.downgrade());
         let like = imp.like.get();
+        let song_id = si.id;
         sender
             .send_blocking(Action::LikeSong(
-                si.id,
+                song_id,
                 !like,
                 Some(Arc::new(move |_| {
                     if let Some(s) = s_send.upgrade() {
-                        s.set_property("like", !like);
+                        if s.get_song_info().map(|x| x.id) == Some(song_id) {
+                            s.set_property("like", !like);
+                        }
                     }
                 })),
             ))
@@ -243,8 +290,12 @@ impl SonglistRow {
     #[template_callback]
     fn album_button_clicked_cb(&self) {
         let imp = self.imp();
-        let sender = imp.sender.get().unwrap();
-        let si = { imp.song_info.borrow().clone().unwrap() };
+        let Some(sender) = imp.sender.get() else {
+            return;
+        };
+        let Some(si) = imp.song_info.borrow().clone() else {
+            return;
+        };
         if si.album_id != 0 {
             let songlist = SongList {
                 id: si.album_id,
@@ -264,8 +315,12 @@ impl SonglistRow {
     #[template_callback]
     fn remove_button_clicked_cb(&self) {
         let imp = self.imp();
-        let sender = imp.sender.get().unwrap();
-        let si = { imp.song_info.borrow().clone().unwrap() };
+        let Some(sender) = imp.sender.get() else {
+            return;
+        };
+        let Some(si) = imp.song_info.borrow().clone() else {
+            return;
+        };
         sender
             .send_blocking(Action::RemoveFromPlayList(si))
             .unwrap();
@@ -275,12 +330,7 @@ impl SonglistRow {
 /// 将歌名末尾括号副标题（如 `一人行 (Dehors粤语版)`）渲染为柔和淡色，突出主歌名层次。
 pub(crate) fn format_song_title_markup(name: &str) -> String {
     let trimmed = name.trim_end();
-    let split = [
-        ('(', ')'),
-        ('（', '）'),
-    ]
-    .iter()
-    .find_map(|&(open, close)| {
+    let split = [('(', ')'), ('（', '）')].iter().find_map(|&(open, close)| {
         if trimmed.ends_with(close) {
             let open_pos = trimmed.rfind(open)?;
             let main_part = trimmed[..open_pos].trim_end();
@@ -337,8 +387,6 @@ mod imp {
         #[template_child]
         pub play_icon: TemplateChild<Image>,
         #[template_child]
-        pub cover_stack: TemplateChild<Stack>,
-        #[template_child]
         pub cover_image: TemplateChild<Image>,
         #[template_child]
         pub title_label: TemplateChild<Label>,
@@ -365,17 +413,19 @@ mod imp {
 
         pub sender: OnceCell<Sender<Action>>,
         pub song_info: RefCell<Option<SongInfo>>,
+        pub expected_cover_path: RefCell<Option<PathBuf>>,
+        pub bound_item: RefCell<Option<(glib::WeakRef<glib::Object>, Vec<SignalHandlerId>)>>,
 
         pub like: Cell<bool>,
+        pub playable: Cell<bool>,
         pub not_ignore_grey: Cell<bool>,
-        pub thumb_requested: Cell<bool>,
     }
 
     #[glib::object_subclass]
     impl ObjectSubclass for SonglistRow {
         const NAME: &'static str = "SonglistRow";
         type Type = super::SonglistRow;
-        type ParentType = ListBoxRow;
+        type ParentType = Box;
 
         fn class_init(klass: &mut Self::Class) {
             Self::bind_template(klass);
@@ -390,20 +440,13 @@ mod imp {
     impl ObjectImpl for SonglistRow {
         fn constructed(&self) {
             self.parent_constructed();
-            let obj = self.obj();
+            self.obj().set_cover_placeholder();
+        }
 
-            obj.bind_property("like", &self.like_button.get(), "icon_name")
-                .transform_to(|_, v: bool| {
-                    Some(
-                        (if v {
-                            "heart-filled-symbolic"
-                        } else {
-                            "heart-outline-symbolic"
-                        })
-                        .to_string(),
-                    )
-                })
-                .build();
+        fn signals() -> &'static [Signal] {
+            static SIGNALS: Lazy<Vec<Signal>> =
+                Lazy::new(|| vec![Signal::builder("activated").build()]);
+            SIGNALS.as_ref()
         }
 
         fn properties() -> &'static [ParamSpec] {
@@ -422,6 +465,11 @@ mod imp {
                     let like: bool = value.get().expect("The value needs to be of type `bool`.");
                     self.like.replace(like);
                     let btn = self.like_button.get();
+                    btn.set_icon_name(if like {
+                        "heart-filled-symbolic"
+                    } else {
+                        "heart-outline-symbolic"
+                    });
                     if like {
                         btn.add_css_class("liked");
                     } else {
@@ -445,7 +493,7 @@ mod imp {
         }
     }
     impl WidgetImpl for SonglistRow {}
-    impl ListBoxRowImpl for SonglistRow {}
+    impl BoxImpl for SonglistRow {}
 }
 
 #[cfg(test)]
@@ -464,9 +512,7 @@ mod tests {
             "晴天 <span alpha=\"55%\">（Live）</span>"
         );
         assert_eq!(format_song_title_markup("东方"), "东方");
-        // 全名被括号包裹时不拆分
         assert_eq!(format_song_title_markup("(Intro)"), "(Intro)");
-        // XML 特殊字符正确转义
         assert_eq!(
             format_song_title_markup("A & B (Live <2024>)"),
             "A &amp; B <span alpha=\"55%\">(Live &lt;2024&gt;)</span>"
@@ -475,13 +521,20 @@ mod tests {
 
     #[test]
     fn test_highest_quality_badge() {
-        assert_eq!(highest_quality_badge(&[SongQuality::Standard, SongQuality::Higher]), None);
+        assert_eq!(
+            highest_quality_badge(&[SongQuality::Standard, SongQuality::Higher]),
+            None
+        );
         assert_eq!(
             highest_quality_badge(&[SongQuality::Standard, SongQuality::Lossless]),
             Some(("无损", "song-badge-hifi"))
         );
         assert_eq!(
-            highest_quality_badge(&[SongQuality::Lossless, SongQuality::HiRes, SongQuality::Master]),
+            highest_quality_badge(&[
+                SongQuality::Lossless,
+                SongQuality::HiRes,
+                SongQuality::Master
+            ]),
             Some(("超清母带", "song-badge-master"))
         );
     }

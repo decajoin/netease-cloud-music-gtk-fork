@@ -3,7 +3,7 @@
 // Copyright (C) 2022 gmg137 <gmg137 AT live.com>
 // Distributed under terms of the GPL-3.0-or-later license.
 //
-use gio::Settings;
+use gio::{ListStore, Settings};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{CompositeTemplate, gdk, glib, *};
@@ -40,6 +40,122 @@ pub fn ensure_songlist_css() {
     });
 }
 
+mod song_item {
+    use super::*;
+
+    glib::wrapper! {
+        pub struct SongItem(ObjectSubclass<imp::SongItem>);
+    }
+
+    impl SongItem {
+        pub fn new(song: SongInfo, index: u32, liked: bool, playing: bool) -> Self {
+            let obj: Self = glib::Object::new();
+            let search_key = format!(
+                "{}\0{}\0{}",
+                song.name.to_lowercase(),
+                song.singer.to_lowercase(),
+                song.album.to_lowercase()
+            );
+            let imp = obj.imp();
+            imp.song.replace(Some(song));
+            imp.search_key.replace(search_key);
+            imp.index.set(index);
+            imp.liked.set(liked);
+            imp.playing.set(playing);
+            obj
+        }
+
+        pub fn song_info(&self) -> SongInfo {
+            self.imp().song.borrow().clone().unwrap()
+        }
+
+        pub fn song_id(&self) -> u64 {
+            self.imp().song.borrow().as_ref().map(|s| s.id).unwrap_or(0)
+        }
+
+        pub fn index(&self) -> u32 {
+            self.imp().index.get()
+        }
+
+        pub fn liked(&self) -> bool {
+            self.imp().liked.get()
+        }
+
+        pub fn set_liked(&self, liked: bool) {
+            if self.imp().liked.replace(liked) != liked {
+                self.notify("liked");
+            }
+        }
+
+        pub fn playing(&self) -> bool {
+            self.imp().playing.get()
+        }
+
+        pub fn set_playing(&self, playing: bool) {
+            if self.imp().playing.replace(playing) != playing {
+                self.notify("playing");
+            }
+        }
+
+        pub fn matches_tokens(&self, tokens: &[String]) -> bool {
+            if tokens.is_empty() {
+                return true;
+            }
+            let key = self.imp().search_key.borrow();
+            tokens.iter().all(|tok| key.contains(tok.as_str()))
+        }
+    }
+
+    mod imp {
+        use super::*;
+
+        #[derive(Default)]
+        pub struct SongItem {
+            pub song: RefCell<Option<SongInfo>>,
+            pub search_key: RefCell<String>,
+            pub index: Cell<u32>,
+            pub liked: Cell<bool>,
+            pub playing: Cell<bool>,
+        }
+
+        #[glib::object_subclass]
+        impl ObjectSubclass for SongItem {
+            const NAME: &'static str = "NcmSongItem";
+            type Type = super::SongItem;
+        }
+
+        impl ObjectImpl for SongItem {
+            fn properties() -> &'static [ParamSpec] {
+                static PROPERTIES: Lazy<Vec<ParamSpec>> = Lazy::new(|| {
+                    vec![
+                        ParamSpecBoolean::builder("liked").explicit_notify().build(),
+                        ParamSpecBoolean::builder("playing").explicit_notify().build(),
+                    ]
+                });
+                PROPERTIES.as_ref()
+            }
+
+            fn property(&self, _id: usize, pspec: &ParamSpec) -> Value {
+                match pspec.name() {
+                    "liked" => self.liked.get().to_value(),
+                    "playing" => self.playing.get().to_value(),
+                    n => unimplemented!("{}", n),
+                }
+            }
+
+            fn set_property(&self, _id: usize, value: &Value, pspec: &ParamSpec) {
+                match pspec.name() {
+                    "liked" => self.obj().set_liked(value.get().unwrap()),
+                    "playing" => self.obj().set_playing(value.get().unwrap()),
+                    n => unimplemented!("{}", n),
+                }
+            }
+        }
+    }
+}
+
+use song_item::SongItem;
+
 glib::wrapper! {
     pub struct SongListView(ObjectSubclass<imp::SongListView>)
         @extends Widget, Box,
@@ -66,127 +182,234 @@ impl SongListView {
 
     fn setup_settings(&self) {
         let settings = Settings::new(crate::APP_ID);
-
+        self.imp()
+            .not_ignore_grey
+            .set(settings.boolean("not-ignore-grey"));
+        settings.connect_changed(
+            Some("not-ignore-grey"),
+            clone!(
+                #[weak(rename_to = view)]
+                self,
+                move |s, _| {
+                    view.imp().not_ignore_grey.set(s.boolean("not-ignore-grey"));
+                    view.sync_bound_row_options();
+                }
+            ),
+        );
         self.imp()
             .settings
             .set(settings)
             .expect("Could not set `Settings`.");
     }
 
-    pub fn init_new_list(&self, sis: &[SongInfo], likes: &[bool]) {
+    fn setup_model(&self) {
         let imp = self.imp();
-        let sender = imp.sender.get().unwrap().to_owned();
-        let settings = imp.settings.get().unwrap();
-
-        let listbox = imp.listbox.get();
-        let no_act_like = self.property::<bool>("no-act-like");
-        let no_act_album = self.property::<bool>("no-act-album");
-        let no_act_remove = self.property::<bool>("no-act-remove");
-        let compact = self.property::<bool>("compact");
-        imp.header_like_label.set_visible(!no_act_like);
-
-        let mut next_idx = imp.next_index.get().max(1);
-        sis.iter().zip(likes.iter()).for_each(|(si, like)| {
-            let sender = sender.clone();
-
-            let row = SonglistRow::new(sender.clone(), si);
-            row.set_index(next_idx);
-            next_idx += 1;
-            row.set_compact(compact);
-            row.set_property("like", like);
-            row.set_like_button_visible(!no_act_like);
-            row.set_album_button_visible(!no_act_album);
-            row.set_remove_button_visible(!no_act_remove);
-
-            let si = si.clone();
-            row.connect_activate(clone!(
-                #[weak(rename_to = s)]
-                self,
-                move |row| {
-                    if row.is_activatable() || row.not_ignore_grey() {
-                        row.switch_image(true);
-                        if s.property::<bool>("play-from-list") {
-                            let list = s.get_visible_songinfo_list();
-                            if !list.is_empty() {
-                                sender
-                                    .send_blocking(Action::PlayFromList(list, si.clone()))
-                                    .unwrap();
-                            } else {
-                                sender.send_blocking(Action::AddPlay(si.clone())).unwrap();
-                            }
-                        } else {
-                            sender.send_blocking(Action::AddPlay(si.clone())).unwrap();
-                        }
-                        s.emit_row_activated(row);
-                    }
-                }
-            ));
-
-            settings
-                .bind("not-ignore-grey", &row, "not-ignore-grey")
-                .get_only()
-                .build();
-            listbox.append(&row);
+        let store = ListStore::new::<SongItem>();
+        let filter_tokens = imp.filter_tokens.clone();
+        let filter = CustomFilter::new(move |obj| {
+            let tokens = filter_tokens.borrow();
+            if tokens.is_empty() {
+                return true;
+            }
+            obj.downcast_ref::<SongItem>()
+                .map(|item| item.matches_tokens(&tokens))
+                .unwrap_or(true)
         });
-        imp.next_index.set(next_idx);
-        self.schedule_visible_thumbs_load();
+        let filter_model = FilterListModel::new(Some(store.clone()), Some(filter.clone()));
+        let selection = SingleSelection::new(Some(filter_model.clone()));
+        selection.set_autoselect(false);
+        selection.set_can_unselect(true);
+
+        let factory = SignalListItemFactory::new();
+
+        factory.connect_setup(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, list_item| {
+                let list_item = list_item.downcast_ref::<ListItem>().unwrap();
+                list_item.set_selectable(true);
+                list_item.set_activatable(false);
+
+                let sender = view.imp().sender.get().cloned();
+                let row = if let Some(sender) = sender {
+                    SonglistRow::new(sender)
+                } else {
+                    glib::Object::new()
+                };
+                row.connect_activated(clone!(
+                    #[weak]
+                    view,
+                    move |row| {
+                        view.on_row_activated(row);
+                    }
+                ));
+                list_item.set_child(Some(&row));
+            }
+        ));
+
+        factory.connect_bind(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, list_item| {
+                let list_item = list_item.downcast_ref::<ListItem>().unwrap();
+                let Some(item) = list_item.item().and_downcast::<SongItem>() else {
+                    return;
+                };
+                let Some(row) = list_item.child().and_downcast::<SonglistRow>() else {
+                    return;
+                };
+                // 若 setup 时 sender 尚未注入，此处兜底补充
+                if let Some(sender) = view.imp().sender.get() {
+                    let _ = row.imp().sender.set(sender.clone());
+                }
+                view.bind_row(&row, &item);
+            }
+        ));
+
+        factory.connect_unbind(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, list_item| {
+                let list_item = list_item.downcast_ref::<ListItem>().unwrap();
+                if let Some(row) = list_item.child().and_downcast::<SonglistRow>() {
+                    row.clear_item_handlers();
+                    row.set_cover_placeholder();
+                    view.imp()
+                        .bound_rows
+                        .borrow_mut()
+                        .retain(|w| w.upgrade().is_some_and(|r| r != row));
+                }
+            }
+        ));
+
+        let listview = imp.listview.get();
+        listview.set_model(Some(&selection));
+        listview.set_factory(Some(&factory));
+
+        let _ = imp.store.set(store);
+        let _ = imp.filter.set(filter);
+        let _ = imp.filter_model.set(filter_model);
+        let _ = imp.selection.set(selection);
     }
 
-    /// 懒加载当前视口及上下缓冲范围内的歌曲缩略封面（同专辑自动去重下载）。
-    pub fn schedule_visible_thumbs_load(&self) {
+    fn bind_row(&self, row: &SonglistRow, item: &SongItem) {
         let imp = self.imp();
-        if imp.thumb_timer_pending.replace(true) {
-            return;
+        let si = item.song_info();
+        row.set_from_song_info(&si);
+        row.set_index(item.index() as usize);
+        row.set_property("like", item.liked());
+        row.switch_image(item.playing());
+        row.set_compact(imp.compact.get());
+        row.set_like_button_visible(!imp.no_act_like.get());
+        row.set_album_button_visible(!imp.no_act_album.get());
+        row.set_remove_button_visible(!imp.no_act_remove.get());
+        row.set_not_ignore_grey(imp.not_ignore_grey.get());
+
+        // 绑定 SongItem 的 liked / playing 变更通知到复用行
+        let row_weak = row.downgrade();
+        let h_like = item.connect_notify_local(Some("liked"), move |it, _| {
+            if let Some(r) = row_weak.upgrade() {
+                r.set_property("like", it.liked());
+            }
+        });
+        let row_weak = row.downgrade();
+        let h_play = item.connect_notify_local(Some("playing"), move |it, _| {
+            if let Some(r) = row_weak.upgrade() {
+                r.switch_image(it.playing());
+            }
+        });
+        row.store_item_handlers(item.upcast_ref::<glib::Object>().downgrade(), vec![h_like, h_play]);
+
+        {
+            let mut bound = imp.bound_rows.borrow_mut();
+            bound.retain(|w| w.upgrade().is_some());
+            if !bound.iter().any(|w| w.upgrade().as_ref() == Some(row)) {
+                bound.push(row.downgrade());
+            }
         }
-        let view_weak = self.downgrade();
-        glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
-            if let Some(view) = view_weak.upgrade() {
-                view.imp().thumb_timer_pending.set(false);
-                view.load_visible_thumbs();
+
+        // 仅对当前视口绑定中的行加载缩略封面（天然虚拟化懒加载 + 内存缓存 + 同专辑去重）
+        if let Some((url, path)) = row.thumb_cache_info() {
+            row.set_expected_cover_path(Some(path.clone()));
+            if let Some(sender) = imp.sender.get() {
+                self.request_row_thumb(row.clone(), url, path, sender);
+            }
+        } else {
+            row.set_expected_cover_path(None);
+            row.set_cover_placeholder();
+        }
+    }
+
+    fn sync_bound_row_options(&self) {
+        let imp = self.imp();
+        let compact = imp.compact.get();
+        let no_like = imp.no_act_like.get();
+        let no_album = imp.no_act_album.get();
+        let no_remove = imp.no_act_remove.get();
+        let not_ignore = imp.not_ignore_grey.get();
+        let mut bound = imp.bound_rows.borrow_mut();
+        bound.retain(|w| {
+            if let Some(row) = w.upgrade() {
+                row.set_compact(compact);
+                row.set_like_button_visible(!no_like);
+                row.set_album_button_visible(!no_album);
+                row.set_remove_button_visible(!no_remove);
+                row.set_not_ignore_grey(not_ignore);
+                true
+            } else {
+                false
             }
         });
     }
 
-    fn load_visible_thumbs(&self) {
-        let imp = self.imp();
-        let Some(sender) = imp.sender.get() else {
+    fn on_row_activated(&self, row: &SonglistRow) {
+        if !row.is_playable() && !row.not_ignore_grey() {
+            return;
+        }
+        let Some(si) = row.get_song_info() else {
             return;
         };
-        let vadj = imp.scroll_win.vadjustment();
-        let view_top = (vadj.value() - 420.0).max(0.0);
-        let page = vadj.page_size().max(720.0);
-        let view_bottom = vadj.value() + page + 420.0;
-
-        let tokens = imp.filter_tokens.borrow();
-        let listbox = imp.listbox.get();
-        let mut y_cursor = 0.0f64;
-        const ROW_ESTIMATE_H: f64 = 64.0;
-
-        let mut child = listbox.first_child();
-        while let Some(widget) = child {
-            if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
-                let visible = tokens.is_empty()
-                    || row
-                        .get_song_info()
-                        .map(|si| song_matches_tokens(&si, &tokens))
-                        .unwrap_or(false);
-                if visible {
-                    let row_top = y_cursor;
-                    let row_bottom = row_top + ROW_ESTIMATE_H;
-                    y_cursor = row_bottom;
-
-                    if row_bottom >= view_top && row_top <= view_bottom && !row.thumb_requested() {
-                        row.mark_thumb_requested();
-                        if let Some((url, path)) = row.thumb_cache_info() {
-                            self.request_row_thumb(row, url, path, sender);
-                        }
-                    } else if row_top > view_bottom {
-                        break;
-                    }
-                }
+        let Some(sender) = self.imp().sender.get() else {
+            return;
+        };
+        self.update_playing_song(si.id);
+        if self.property::<bool>("play-from-list") {
+            let list = self.get_visible_songinfo_list();
+            if !list.is_empty() {
+                sender
+                    .send_blocking(Action::PlayFromList(list, si))
+                    .unwrap();
+            } else {
+                sender.send_blocking(Action::AddPlay(si)).unwrap();
             }
-            child = widget.next_sibling();
+        } else {
+            sender.send_blocking(Action::AddPlay(si)).unwrap();
         }
+        self.emit_row_activated(row);
+    }
+
+    pub fn init_new_list(&self, sis: &[SongInfo], likes: &[bool]) {
+        let imp = self.imp();
+        let Some(store) = imp.store.get() else {
+            return;
+        };
+        imp.header_like_label.set_visible(!imp.no_act_like.get());
+
+        let current_playing = imp.current_playing_id.get();
+        let mut next_idx = imp.next_index.get().max(1);
+        let items: Vec<SongItem> = sis
+            .iter()
+            .zip(likes.iter())
+            .map(|(si, &like)| {
+                let idx = next_idx as u32;
+                next_idx += 1;
+                SongItem::new(si.clone(), idx, like, current_playing != 0 && si.id == current_playing)
+            })
+            .collect();
+        imp.next_index.set(next_idx);
+
+        // 单次批量 splice 插入，仅触发 1 次模型变更，千首歌毫秒级渲染！
+        store.splice(store.n_items(), 0, &items);
     }
 
     fn request_row_thumb(
@@ -211,6 +434,7 @@ impl SongListView {
             }
         }
 
+        row.set_cover_placeholder();
         let mut pending = imp.pending_thumbs.borrow_mut();
         if let Some(waiters) = pending.get_mut(&path) {
             waiters.push(SendWeakRef::from(row.downgrade()));
@@ -243,7 +467,9 @@ impl SongListView {
                         }
                         for w in waiters {
                             if let Some(r) = w.upgrade() {
-                                r.set_cover_texture(&texture);
+                                if r.matches_cover_path(&path_cb) {
+                                    r.set_cover_texture(&texture);
+                                }
                             }
                         }
                     }
@@ -253,18 +479,14 @@ impl SongListView {
     }
 
     pub fn get_songinfo_list(&self) -> Vec<SongInfo> {
-        let listbox = self.imp().listbox.get();
-        let mut sis: Vec<SongInfo> = vec![];
-        if let Some(mut child) = listbox.first_child() {
-            loop {
-                let row = child.clone().downcast::<SonglistRow>().unwrap();
-                sis.push(row.get_song_info().unwrap());
-
-                if let Some(next) = child.next_sibling() {
-                    child = next;
-                } else {
-                    break;
-                }
+        let Some(store) = self.imp().store.get() else {
+            return Vec::new();
+        };
+        let n = store.n_items();
+        let mut sis = Vec::with_capacity(n as usize);
+        for i in 0..n {
+            if let Some(item) = store.item(i).and_downcast::<SongItem>() {
+                sis.push(item.song_info());
             }
         }
         sis
@@ -276,48 +498,38 @@ impl SongListView {
             .map(|s| s.to_lowercase())
             .collect();
         *self.imp().filter_tokens.borrow_mut() = tokens;
-        self.imp().listbox.invalidate_filter();
-        self.schedule_visible_thumbs_load();
+        if let Some(filter) = self.imp().filter.get() {
+            filter.changed(FilterChange::Different);
+        }
         self.count_filtered_songs()
     }
 
     pub fn count_filtered_songs(&self) -> (usize, usize) {
-        let tokens = self.imp().filter_tokens.borrow();
-        let listbox = self.imp().listbox.get();
-        let mut total = 0usize;
-        let mut matched = 0usize;
-        let mut child = listbox.first_child();
-        while let Some(widget) = child {
-            if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
-                total += 1;
-                if tokens.is_empty()
-                    || row
-                        .get_song_info()
-                        .map(|si| song_matches_tokens(&si, &tokens))
-                        .unwrap_or(false)
-                {
-                    matched += 1;
-                }
-            }
-            child = widget.next_sibling();
-        }
+        let total = self
+            .imp()
+            .store
+            .get()
+            .map(|s| s.n_items() as usize)
+            .unwrap_or(0);
+        let matched = self
+            .imp()
+            .filter_model
+            .get()
+            .map(|m| m.n_items() as usize)
+            .unwrap_or(total);
         (matched, total)
     }
 
     pub fn get_visible_songinfo_list(&self) -> Vec<SongInfo> {
-        let tokens = self.imp().filter_tokens.borrow();
-        let listbox = self.imp().listbox.get();
-        let mut sis: Vec<SongInfo> = vec![];
-        let mut child = listbox.first_child();
-        while let Some(widget) = child {
-            if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
-                if let Some(si) = row.get_song_info() {
-                    if tokens.is_empty() || song_matches_tokens(&si, &tokens) {
-                        sis.push(si);
-                    }
-                }
+        let Some(model) = self.imp().filter_model.get() else {
+            return Vec::new();
+        };
+        let n = model.n_items();
+        let mut sis = Vec::with_capacity(n as usize);
+        for i in 0..n {
+            if let Some(item) = model.item(i).and_downcast::<SongItem>() {
+                sis.push(item.song_info());
             }
-            child = widget.next_sibling();
         }
         sis
     }
@@ -326,91 +538,68 @@ impl SongListView {
         let imp = self.imp();
         imp.next_index.set(1);
         imp.pending_thumbs.borrow_mut().clear();
-        let listbox = imp.listbox.get();
-        while let Some(child) = listbox.last_child() {
-            listbox.remove(&child);
+        if let Some(store) = imp.store.get() {
+            store.remove_all();
         }
     }
 
-    pub fn list_box(&self) -> ListBox {
-        self.imp().listbox.get()
-    }
-
-    // 根据当前播放歌曲 id 更新指示符，使律动音柱与红色高亮始终指向正在播放的曲目。
+    // 根据当前播放歌曲 id 更新指示符，仅刷新受影响的 SongItem（O(N) 轻量整数比较，0 widget 重建）
     pub fn update_playing_song(&self, song_id: u64) {
-        let listbox = self.list_box();
-        let mut child = listbox.first_child();
-        while let Some(row) = child {
-            let row = row.downcast::<SonglistRow>().unwrap();
-            let visible = row
-                .get_song_info()
-                .map(|si| si.id == song_id)
-                .unwrap_or(false);
-            row.switch_image(visible);
-            child = row.next_sibling();
+        let imp = self.imp();
+        imp.current_playing_id.set(song_id);
+        let Some(store) = imp.store.get() else {
+            return;
+        };
+        let n = store.n_items();
+        for i in 0..n {
+            if let Some(item) = store.item(i).and_downcast::<SongItem>() {
+                let is_playing = song_id != 0 && item.song_id() == song_id;
+                if item.playing() != is_playing {
+                    item.set_playing(is_playing);
+                }
+            }
         }
     }
 
     // 跨页面同步单曲的红心/收藏状态
     pub fn update_song_like(&self, song_id: u64, liked: bool) {
-        let listbox = self.list_box();
-        let mut child = listbox.first_child();
-        while let Some(widget) = child {
-            if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
-                if row
-                    .get_song_info()
-                    .map(|si| si.id == song_id)
-                    .unwrap_or(false)
-                {
-                    row.set_property("like", liked);
+        let Some(store) = self.imp().store.get() else {
+            return;
+        };
+        let n = store.n_items();
+        for i in 0..n {
+            if let Some(item) = store.item(i).and_downcast::<SongItem>() {
+                if item.song_id() == song_id {
+                    item.set_liked(liked);
                 }
             }
-            child = widget.next_sibling();
         }
     }
 
-    // 滚动定位并高亮选中指定 song_id 的行（忽略当前被搜索过滤隐藏的行）
+    // 滚动定位并高亮选中指定 song_id 的行（原生虚拟化定位，千首歌毫秒级直达）
     pub fn scroll_to_song(&self, song_id: u64) -> bool {
         if song_id == 0 {
             return false;
         }
-        let tokens = self.imp().filter_tokens.borrow();
-        let listbox = self.list_box();
-        let mut child = listbox.first_child();
-        while let Some(widget) = child {
-            if let Ok(row) = widget.clone().downcast::<SonglistRow>() {
-                if let Some(si) = row.get_song_info() {
-                    if si.id == song_id && (tokens.is_empty() || song_matches_tokens(&si, &tokens))
-                    {
-                        listbox.select_row(Some(&row));
-                        let scroll_win = self.imp().scroll_win.get();
-                        let listbox_weak = listbox.downgrade();
-                        let row_weak = row.downgrade();
-                        let view_weak = self.downgrade();
-                        glib::idle_add_local_once(move || {
-                            if let (Some(listbox), Some(row)) =
-                                (listbox_weak.upgrade(), row_weak.upgrade())
-                            {
-                                if let Some(pt) =
-                                    row.compute_point(&listbox, &graphene::Point::zero())
-                                {
-                                    let vadj = scroll_win.vadjustment();
-                                    let page = vadj.page_size();
-                                    let row_h = row.height() as f64;
-                                    let target = (pt.y() as f64 + row_h / 2.0 - page / 2.0)
-                                        .clamp(vadj.lower(), (vadj.upper() - page).max(vadj.lower()));
-                                    vadj.set_value(target);
-                                }
-                            }
-                            if let Some(view) = view_weak.upgrade() {
-                                view.schedule_visible_thumbs_load();
-                            }
-                        });
-                        return true;
-                    }
+        let imp = self.imp();
+        let (Some(model), Some(selection)) = (imp.filter_model.get(), imp.selection.get()) else {
+            return false;
+        };
+        let n = model.n_items();
+        for pos in 0..n {
+            if let Some(item) = model.item(pos).and_downcast::<SongItem>() {
+                if item.song_id() == song_id {
+                    selection.set_selected(pos);
+                    let listview = imp.listview.get();
+                    let listview_weak = listview.downgrade();
+                    glib::idle_add_local_once(move || {
+                        if let Some(lv) = listview_weak.upgrade() {
+                            lv.scroll_to(pos, ListScrollFlags::NONE, None);
+                        }
+                    });
+                    return true;
                 }
             }
-            child = widget.next_sibling();
         }
         false
     }
@@ -445,22 +634,28 @@ mod imp {
         #[template_child]
         pub header_like_label: TemplateChild<Label>,
         #[template_child]
-        pub listbox: TemplateChild<ListBox>,
+        pub listview: TemplateChild<ListView>,
 
         pub sender: OnceCell<Sender<Action>>,
         pub settings: OnceCell<Settings>,
-        pub filter_tokens: Rc<RefCell<Vec<String>>>,
+        pub store: OnceCell<ListStore>,
+        pub filter: OnceCell<CustomFilter>,
+        pub filter_model: OnceCell<FilterListModel>,
+        pub selection: OnceCell<SingleSelection>,
 
+        pub filter_tokens: Rc<RefCell<Vec<String>>>,
         pub next_index: Cell<usize>,
-        pub thumb_timer_pending: Cell<bool>,
+        pub current_playing_id: Cell<u64>,
+        pub not_ignore_grey: Cell<bool>,
+        pub bound_rows: RefCell<Vec<glib::WeakRef<SonglistRow>>>,
         pub pending_thumbs: RefCell<HashMap<PathBuf, Vec<SendWeakRef<SonglistRow>>>>,
         pub thumb_cache: RefCell<HashMap<PathBuf, gdk::Texture>>,
 
-        no_act_like: Cell<bool>,
-        no_act_album: Cell<bool>,
-        no_act_remove: Cell<bool>,
+        pub no_act_like: Cell<bool>,
+        pub no_act_album: Cell<bool>,
+        pub no_act_remove: Cell<bool>,
         play_from_list: Cell<bool>,
-        compact: Cell<bool>,
+        pub compact: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -491,52 +686,7 @@ mod imp {
 
             obj.setup_settings();
             self.next_index.set(1);
-
-            let vadj = self.scroll_win.vadjustment();
-            vadj.connect_value_changed(clone!(
-                #[weak(rename_to = view)]
-                obj,
-                move |_| {
-                    view.schedule_visible_thumbs_load();
-                }
-            ));
-            vadj.connect_page_size_notify(clone!(
-                #[weak(rename_to = view)]
-                obj,
-                move |_| {
-                    view.schedule_visible_thumbs_load();
-                }
-            ));
-
-            let filter_tokens = self.filter_tokens.clone();
-            self.listbox.set_filter_func(move |row| {
-                let tokens = filter_tokens.borrow();
-                if tokens.is_empty() {
-                    return true;
-                }
-                if let Ok(song_row) = row.clone().downcast::<SonglistRow>() {
-                    if let Some(si) = song_row.get_song_info() {
-                        return super::song_matches_tokens(&si, &tokens);
-                    }
-                }
-                true
-            });
-
-            // clear old actived row
-            let old_select_row = Rc::new(RefCell::new(-1));
-            self.listbox.connect_row_activated(move |list, row| {
-                let index;
-                {
-                    index = *old_select_row.borrow();
-                }
-                *old_select_row.borrow_mut() = row.index();
-                if index != -1 && index != row.index() {
-                    if let Some(row) = list.row_at_index(index) {
-                        let row = row.downcast::<SonglistRow>().unwrap();
-                        row.switch_image(false);
-                    }
-                }
-            });
+            obj.setup_model();
         }
 
         fn signals() -> &'static [Signal] {
@@ -573,14 +723,17 @@ mod imp {
                     let val = value.get().unwrap();
                     self.no_act_like.replace(val);
                     self.header_like_label.set_visible(!val);
+                    self.obj().sync_bound_row_options();
                 }
                 "no-act-album" => {
                     let val = value.get().unwrap();
                     self.no_act_album.replace(val);
+                    self.obj().sync_bound_row_options();
                 }
                 "no-act-remove" => {
                     let val = value.get().unwrap();
                     self.no_act_remove.replace(val);
+                    self.obj().sync_bound_row_options();
                 }
                 "play-from-list" => {
                     let val = value.get().unwrap();
@@ -591,6 +744,7 @@ mod imp {
                     self.compact.replace(val);
                     self.header_bar.set_visible(!val);
                     self.header_album_label.set_visible(!val);
+                    self.obj().sync_bound_row_options();
                 }
                 "clamp-margin-top" => {
                     let val = value.get().unwrap();
@@ -631,6 +785,7 @@ mod imp {
     impl BoxImpl for SongListView {}
 }
 
+#[cfg(test)]
 pub(crate) fn song_matches_tokens(si: &SongInfo, tokens: &[String]) -> bool {
     if tokens.is_empty() {
         return true;

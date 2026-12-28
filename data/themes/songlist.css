@@ -3,11 +3,23 @@
  * Modern playlist & song row styling (light & dark adaptive)
  */
 
-/* Clean transparent list container instead of heavy boxed-list dividers */
-list.songlist-modern {
+/* Clean transparent virtualized ListView container */
+listview.songlist-modern {
     background-color: transparent;
     border: none;
     box-shadow: none;
+}
+
+listview.songlist-modern > row {
+    padding: 0px;
+    margin: 0px;
+    background-color: transparent;
+}
+
+listview.songlist-modern > row:hover,
+listview.songlist-modern > row:selected,
+listview.songlist-modern > row:selected:hover {
+    background-color: transparent;
 }
 
 .song-list-header {
@@ -23,7 +35,7 @@ list.songlist-modern {
 }
 
 /* Song Row */
-row.song_row {
+.song_row {
     border-radius: 8px;
     padding: 4px 10px;
     margin: 1px 0px;
@@ -31,23 +43,23 @@ row.song_row {
     transition: background-color 140ms ease;
 }
 
-row.song_row:hover {
+.song_row:hover {
     background-color: alpha(@theme_fg_color, 0.06);
 }
 
-row.song_row:selected {
+listview.songlist-modern > row:selected .song_row {
     background-color: alpha(@theme_fg_color, 0.09);
 }
 
-row.song_row.song-row-playing {
+.song_row.song-row-playing {
     background-color: alpha(#e5484d, 0.10);
 }
 
-row.song_row.song-row-playing:hover {
+.song_row.song-row-playing:hover {
     background-color: alpha(#e5484d, 0.15);
 }
 
-row.song_row.song-row-unavailable {
+.song_row.song-row-unavailable {
     opacity: 0.48;
 }
 
@@ -72,7 +84,7 @@ row.song_row.song-row-unavailable {
     font-weight: 500;
 }
 
-row.song_row.song-row-playing .song-title-label {
+.song_row.song-row-playing .song-title-label {
     color: #e5484d;
     font-weight: 600;
 }
@@ -82,7 +94,7 @@ row.song_row.song-row-playing .song-title-label {
     opacity: 0.65;
 }
 
-row.song_row.song-row-playing .song-artist-label {
+.song_row.song-row-playing .song-artist-label {
     color: #e5484d;
     opacity: 0.9;
 }
@@ -153,8 +165,8 @@ button.song-row-hover-btn {
     transition: opacity 140ms ease;
 }
 
-row.song_row:hover button.song-row-hover-btn,
-row.song_row.song-row-playing button.song-row-hover-btn,
+.song_row:hover button.song-row-hover-btn,
+.song_row.song-row-playing button.song-row-hover-btn,
 button.song-row-hover-btn:focus {
     opacity: 0.72;
 }
