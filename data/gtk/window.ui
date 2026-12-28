@@ -114,6 +114,9 @@
                                                                 <property name="icon-name">logo-symbolic</property>
                                                                 <property name="child">
                                                                     <object class="GtkScrolledWindow">
+                                                                        <style>
+                                                                            <class name="songlist-scroll" />
+                                                                        </style>
                                                                         <child>
                                                                             <object class="GtkViewport" id="discover_view">
                                                                                 <property name="scroll-to-focus">False</property>

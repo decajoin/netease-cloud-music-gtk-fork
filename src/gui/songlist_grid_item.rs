@@ -53,43 +53,80 @@ impl SongListGridItem {
     }
 
     fn create(pic_size: i32) -> (Box, Image, Label, Label) {
-        let boxs = Box::new(Orientation::Vertical, 0);
+        let boxs = Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(0)
+            .css_classes(["grid-card-box"])
+            .build();
 
         let image = Image::builder()
             .pixel_size(pic_size)
-            .icon_name("image-missing")
-            .build();
-
-        let frame = Frame::builder()
+            .icon_name("audio-x-generic-symbolic")
             .halign(Align::Center)
             .valign(Align::Center)
-            .child(&image)
             .build();
 
-        boxs.append(&frame);
+        let cover_box = Box::builder()
+            .width_request(pic_size)
+            .height_request(pic_size)
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .overflow(Overflow::Hidden)
+            .css_classes(["grid-cover-box"])
+            .build();
+        cover_box.append(&image);
+
+        let play_icon = Image::builder()
+            .icon_name("media-playback-start-symbolic")
+            .pixel_size(14)
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .hexpand(true)
+            .vexpand(true)
+            .margin_start(1)
+            .build();
+        let play_badge = Box::builder()
+            .width_request(30)
+            .height_request(30)
+            .halign(Align::End)
+            .valign(Align::End)
+            .margin_end(8)
+            .margin_bottom(8)
+            .can_target(false)
+            .css_classes(["grid-cover-play-badge"])
+            .build();
+        play_badge.append(&play_icon);
+
+        let overlay = Overlay::builder()
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .child(&cover_box)
+            .build();
+        overlay.add_overlay(&play_badge);
+
+        boxs.append(&overlay);
 
         let label = Label::builder()
             .lines(2)
-            .margin_start(10)
-            .margin_end(10)
-            .width_chars(1)
-            .max_width_chars(1)
+            .xalign(0.0)
+            .halign(Align::Center)
+            .width_request(pic_size)
+            .max_width_chars(16)
             .ellipsize(pango::EllipsizeMode::End)
             .wrap(true)
-            .margin_top(6)
+            .margin_top(8)
+            .css_classes(["grid-card-title"])
             .build();
 
         let label_author = Label::builder()
-            .width_chars(1)
-            .max_width_chars(1)
-            .ellipsize(pango::EllipsizeMode::Middle)
-            .wrap(true)
-            .margin_top(6)
-            .css_classes(
-                ["label-album-grid-artist", "dim-label"]
-                    .map(String::from)
-                    .to_vec(),
-            )
+            .xalign(0.0)
+            .halign(Align::Center)
+            .width_request(pic_size)
+            .max_width_chars(16)
+            .ellipsize(pango::EllipsizeMode::End)
+            .single_line_mode(true)
+            .margin_top(3)
+            .css_classes(["label-album-grid-artist", "dim-label"])
             .build();
 
         boxs.append(&label);
@@ -152,9 +189,15 @@ impl SongListGridItem {
                 .downcast::<SongListGridItem>()
                 .unwrap();
 
-            let frame = list_item.child().unwrap().first_child().unwrap();
-            let image = frame.first_child().unwrap();
-            let label = frame.next_sibling().unwrap();
+            let overlay = list_item
+                .child()
+                .unwrap()
+                .first_child()
+                .unwrap()
+                .downcast::<Overlay>()
+                .unwrap();
+            let image = overlay.child().unwrap().first_child().unwrap();
+            let label = overlay.next_sibling().unwrap();
             let label_author = label.next_sibling().unwrap();
 
             songlist_object
@@ -163,10 +206,6 @@ impl SongListGridItem {
                 .build();
             songlist_object
                 .bind_property("name", &image, "tooltip-text")
-                .sync_create()
-                .build();
-            songlist_object
-                .bind_property("name", &label, "label")
                 .sync_create()
                 .build();
             songlist_object
