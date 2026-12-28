@@ -69,6 +69,22 @@ impl SonglistRow {
         self.imp().index_label.set_label(&format!("{:02}", index));
     }
 
+    pub fn set_play_record(&self, play_count: u64, score: u32) {
+        let lbl = self.imp().play_count_label.get();
+        if play_count > 0 {
+            lbl.set_label(&crate::utils::gettext_f(
+                "{count} plays",
+                &[("count", &play_count.to_string())],
+            ));
+            lbl.set_visible(true);
+        } else if score > 0 {
+            lbl.set_label(&format!("{}%", score));
+            lbl.set_visible(true);
+        } else {
+            lbl.set_visible(false);
+        }
+    }
+
     pub fn set_compact(&self, compact: bool) {
         self.imp().album_box.set_visible(!compact);
     }
@@ -402,6 +418,8 @@ mod imp {
         pub album_label: TemplateChild<Label>,
         #[template_child]
         pub duration_label: TemplateChild<Label>,
+        #[template_child]
+        pub play_count_label: TemplateChild<Label>,
         #[template_child]
         pub play_next_button: TemplateChild<Button>,
         #[template_child]

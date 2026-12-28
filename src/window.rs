@@ -613,6 +613,9 @@ impl NeteaseCloudMusicGtk4Window {
         if let Some(page) = cur.downcast_ref::<SearchSongPage>() {
             return page.focus_search();
         }
+        if let Some(page) = cur.downcast_ref::<PlayRecordPage>() {
+            return page.focus_search();
+        }
         false
     }
 
@@ -928,6 +931,13 @@ impl NeteaseCloudMusicGtk4Window {
         let page = SonglistPage::new();
         page.set_sender(sender);
         page.init_songlist_info(songlist, is_album, self.is_logined());
+        page
+    }
+
+    pub fn init_play_record_page(&self) -> PlayRecordPage {
+        let sender = self.imp().sender.get().unwrap().clone();
+        let page = PlayRecordPage::new();
+        page.set_sender(sender);
         page
     }
 

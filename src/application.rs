@@ -186,6 +186,11 @@ pub enum Action {
     ToSingerByName(String),
     ToMyPageDailyRec,
     ToMyPageHeartbeat,
+    ToMyPagePlayRecord,
+    FetchPlayRecord(
+        crate::ncmapi::PlayRecordType,
+        ActionCallback<Option<(Vec<crate::ncmapi::PlayRecordItem>, Vec<bool>)>>,
+    ),
     ToMyPageRadio,
     ToMyPageCloudDisk,
     ToMyPageAlbums,
@@ -1584,6 +1589,36 @@ impl NeteaseCloudMusicGtk4Application {
                             if let Some(p) = page.upgrade() {
                                 p.set_property("loading", false);
                             }
+                            sender
+                                .send(Action::AddToast(gettext(
+                                    "Request for interface failed, please try again!",
+                                )))
+                                .await
+                                .unwrap();
+                        }
+                    }
+                });
+            }
+            Action::ToMyPagePlayRecord => {
+                let title = gettext("Listening Ranking");
+                let page = window.init_play_record_page();
+                window.page_new(&page, &title, "ToMyPagePlayRecord");
+                page.load_record(crate::ncmapi::PlayRecordType::Week, false);
+            }
+            Action::FetchPlayRecord(record_type, callback) => {
+                let sender = imp.sender.clone();
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    let uid = window.get_uid();
+                    match ncmapi.user_play_record(uid, record_type).await {
+                        Ok(items) => {
+                            let sis: Vec<SongInfo> =
+                                items.iter().map(|it| it.song.clone()).collect();
+                            let likes = window.get_song_likes(&sis);
+                            callback(Some((items, likes)));
+                        }
+                        Err(err) => {
+                            error!("获取听歌排行失败: {:?}", err);
+                            callback(None);
                             sender
                                 .send(Action::AddToast(gettext(
                                     "Request for interface failed, please try again!",

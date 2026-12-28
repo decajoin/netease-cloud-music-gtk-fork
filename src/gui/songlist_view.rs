@@ -48,7 +48,14 @@ mod song_item {
     }
 
     impl SongItem {
-        pub fn new(song: SongInfo, index: u32, liked: bool, playing: bool) -> Self {
+        pub fn new(
+            song: SongInfo,
+            index: u32,
+            liked: bool,
+            playing: bool,
+            play_count: u64,
+            score: u32,
+        ) -> Self {
             let obj: Self = glib::Object::new();
             let search_key = format!(
                 "{}\0{}\0{}",
@@ -62,7 +69,17 @@ mod song_item {
             imp.index.set(index);
             imp.liked.set(liked);
             imp.playing.set(playing);
+            imp.play_count.set(play_count);
+            imp.score.set(score);
             obj
+        }
+
+        pub fn play_count(&self) -> u64 {
+            self.imp().play_count.get()
+        }
+
+        pub fn score(&self) -> u32 {
+            self.imp().score.get()
         }
 
         pub fn song_info(&self) -> SongInfo {
@@ -116,6 +133,8 @@ mod song_item {
             pub index: Cell<u32>,
             pub liked: Cell<bool>,
             pub playing: Cell<bool>,
+            pub play_count: Cell<u64>,
+            pub score: Cell<u32>,
         }
 
         #[glib::object_subclass]
@@ -297,6 +316,7 @@ impl SongListView {
         let si = item.song_info();
         row.set_from_song_info(&si);
         row.set_index(item.index() as usize);
+        row.set_play_record(item.play_count(), item.score());
         row.set_property("like", item.liked());
         row.switch_image(item.playing());
         row.set_compact(imp.compact.get());
@@ -389,6 +409,11 @@ impl SongListView {
     }
 
     pub fn init_new_list(&self, sis: &[SongInfo], likes: &[bool]) {
+        let records: Vec<(SongInfo, u64, u32)> = sis.iter().map(|s| (s.clone(), 0, 0)).collect();
+        self.init_new_list_with_counts(&records, likes);
+    }
+
+    pub fn init_new_list_with_counts(&self, sis: &[(SongInfo, u64, u32)], likes: &[bool]) {
         let imp = self.imp();
         let Some(store) = imp.store.get() else {
             return;
@@ -400,10 +425,17 @@ impl SongListView {
         let items: Vec<SongItem> = sis
             .iter()
             .zip(likes.iter())
-            .map(|(si, &like)| {
+            .map(|((si, play_count, score), &like)| {
                 let idx = next_idx as u32;
                 next_idx += 1;
-                SongItem::new(si.clone(), idx, like, current_playing != 0 && si.id == current_playing)
+                SongItem::new(
+                    si.clone(),
+                    idx,
+                    like,
+                    current_playing != 0 && si.id == current_playing,
+                    *play_count,
+                    *score,
+                )
             })
             .collect();
         imp.next_index.set(next_idx);

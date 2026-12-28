@@ -16,6 +16,7 @@
         <file compressed="true">gtk/search-song-page.ui</file>
         <file compressed="true">gtk/search-songlist-page.ui</file>
         <file compressed="true">gtk/search-singer-page.ui</file>
+        <file compressed="true">gtk/play-record-page.ui</file>
         <file compressed="true">gtk/playlist-lyrics-page.ui</file>
         <file compressed="true">themes/themesselector.css</file>
         <file compressed="true">themes/discover.css</file>
@@ -32,5 +33,6 @@
         <file preprocess="xml-stripblanks" alias="heart-outline-symbolic.svg">icons/hicolor/symbolic/apps/heart-outline-symbolic.svg</file>
         <file preprocess="xml-stripblanks" alias="playing-bars-symbolic.svg">icons/hicolor/symbolic/apps/playing-bars-symbolic.svg</file>
         <file preprocess="xml-stripblanks" alias="headphones-symbolic.svg">icons/hicolor/symbolic/apps/headphones-symbolic.svg</file>
+        <file preprocess="xml-stripblanks" alias="play-record-symbolic.svg">icons/hicolor/symbolic/apps/play-record-symbolic.svg</file>
     </gresource>
 </gresources>

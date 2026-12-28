@@ -7,7 +7,10 @@ use anyhow::{Result, anyhow};
 use base64::{Engine as _, engine::general_purpose};
 use cookie_store::{CookieStore, serde};
 use isahc::{AsyncReadResponseExt, HttpClient, Request, config::Configurable};
-use ncm_api::{CookieBuilder, CookieJar, MusicApi, SongInfo, SongQuality, SongUrl};
+use ncm_api::{
+    CookieBuilder, CookieJar, MusicApi, SongCopyright, SongInfo, SongQuality, SongQualityState,
+    SongUrl,
+};
 use openssl::{
     rsa::{Padding, Rsa},
     symm::{Cipher, encrypt},
@@ -87,6 +90,19 @@ pub(crate) fn parse_lyrics_lines(lyrics: &[String], tlyrics: &[String]) -> Vec<(
 
     entries.sort_by_key(|(ts, order, _)| (*ts, *order));
     entries.into_iter().map(|(ts, _, text)| (ts, text)).collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayRecordType {
+    AllTime = 0,
+    Week = 1,
+}
+
+#[derive(Debug, Clone)]
+pub struct PlayRecordItem {
+    pub song: SongInfo,
+    pub play_count: u64,
+    pub score: u32,
 }
 
 const COOKIE_FILE: &str = "cookies.json";
@@ -353,6 +369,73 @@ impl NcmClient {
         }
     }
 
+    /// 获取用户听歌排行（type=1 最近一周，type=0 所有时间）
+    pub async fn user_play_record(
+        &self,
+        uid: u64,
+        record_type: PlayRecordType,
+    ) -> Result<Vec<PlayRecordItem>> {
+        if uid == 0 {
+            return Err(anyhow!("user not logged in"));
+        }
+        let cookie_jar = self
+            .client
+            .cookie_jar()
+            .ok_or_else(|| anyhow!("missing cookie jar"))?;
+        let base_uri: isahc::http::Uri = "https://music.163.com/".parse()?;
+        let music_u = cookie_jar
+            .get_by_name(&base_uri, "MUSIC_U")
+            .map(|c| c.value().to_string())
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| anyhow!("missing MUSIC_U cookie"))?;
+        let csrf = cookie_jar
+            .get_by_name(&base_uri, "__csrf")
+            .map(|c| c.value().to_string())
+            .unwrap_or_default();
+
+        let payload = serde_json::json!({
+            "uid": uid,
+            "type": record_type as i32,
+            "csrf_token": csrf,
+        })
+        .to_string();
+        let form_body = weapi_encrypt(&payload)?;
+
+        let mut builder = HttpClient::builder().timeout(Duration::from_secs(15));
+        if let Some(proxy) = &self.proxy {
+            if let Ok(uri) = proxy.parse() {
+                builder = builder.proxy(Some(uri));
+            }
+        }
+        let http = builder.build()?;
+
+        let url = format!(
+            "https://music.163.com/weapi/v1/play/record?csrf_token={}",
+            url_encode_component(&csrf)
+        );
+        let cookie_header = if csrf.is_empty() {
+            format!("os=pc; MUSIC_U={}", music_u)
+        } else {
+            format!("os=pc; MUSIC_U={}; __csrf={}", music_u, csrf)
+        };
+        let request = Request::post(&url)
+            .header("Accept", "*/*")
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .header("Host", "music.163.com")
+            .header("Origin", "https://music.163.com")
+            .header("Referer", "https://music.163.com/")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            )
+            .header("Cookie", cookie_header)
+            .body(form_body)?;
+
+        let mut resp = http.send_async(request).await?;
+        let text = resp.text().await?;
+        parse_play_record_response(&text, record_type)
+    }
+
     pub async fn get_lyrics(&self, si: SongInfo) -> Result<Vec<(u64, String)>> {
         // 歌词文件位置：对歌名、歌手、专辑名均做路径分隔符转义，避免合作曲目带 `/` 导致写入失败
         let safe_name = format!(
@@ -518,9 +601,167 @@ pub(crate) fn weapi_encrypt(text: &str) -> Result<String> {
     ))
 }
 
+pub(crate) fn parse_play_record_response(
+    text: &str,
+    record_type: PlayRecordType,
+) -> Result<Vec<PlayRecordItem>> {
+    let val: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| anyhow!("play record invalid json ({e})"))?;
+    let code = val.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
+    if code != 200 {
+        let msg = val
+            .get("msg")
+            .or_else(|| val.get("message"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("request failed");
+        return Err(anyhow!("play record failed (code={}): {}", code, msg));
+    }
+
+    let key = match record_type {
+        PlayRecordType::Week => "weekData",
+        PlayRecordType::AllTime => "allData",
+    };
+    let Some(arr) = val.get(key).and_then(|v| v.as_array()) else {
+        return Ok(Vec::new());
+    };
+
+    let mut items = Vec::with_capacity(arr.len());
+    for entry in arr {
+        let Some(song_v) = entry.get("song") else {
+            continue;
+        };
+        let id = song_v.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
+        if id == 0 {
+            continue;
+        }
+        let name = song_v
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown")
+            .to_string();
+        let singer = song_v
+            .get("ar")
+            .and_then(|v| v.as_array())
+            .map(|ar| {
+                let names: Vec<&str> = ar
+                    .iter()
+                    .filter_map(|a| a.get("name").and_then(|n| n.as_str()))
+                    .collect();
+                if names.is_empty() {
+                    "unknown".to_string()
+                } else {
+                    names.join(" / ")
+                }
+            })
+            .unwrap_or_else(|| "unknown".to_string());
+        let album_v = song_v.get("al");
+        let album = album_v
+            .and_then(|a| a.get("name"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown")
+            .to_string();
+        let album_id = album_v
+            .and_then(|a| a.get("id"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let pic_url = album_v
+            .and_then(|a| a.get("picUrl"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let duration = song_v.get("dt").and_then(|v| v.as_u64()).unwrap_or(0);
+
+        let copyright = if let Some(priv_v) = song_v.get("privilege") {
+            SongCopyright::from_privilege(priv_v).unwrap_or(SongCopyright::Free)
+        } else {
+            match song_v.get("fee").and_then(|v| v.as_i64()).unwrap_or(0) {
+                0 => SongCopyright::Free,
+                1 => SongCopyright::VipOnly,
+                4 => SongCopyright::Payment,
+                8 => SongCopyright::VipOnlyHighRate,
+                _ => SongCopyright::Unknown,
+            }
+        };
+
+        let mut available = vec![SongQuality::Standard];
+        if let Some(level) = song_v
+            .get("privilege")
+            .and_then(|p| p.get("playMaxBrLevel").or_else(|| p.get("maxBrLevel")))
+            .and_then(|v| v.as_str())
+        {
+            match level {
+                "jymaster" => available.push(SongQuality::Master),
+                "sky" => available.push(SongQuality::AudioVivid),
+                "jyeffect" => available.push(SongQuality::Surround),
+                "hires" => available.push(SongQuality::HiRes),
+                "lossless" => available.push(SongQuality::Lossless),
+                _ => {}
+            }
+        } else if song_v.get("sq").is_some_and(|v| !v.is_null()) {
+            available.push(SongQuality::Lossless);
+        }
+
+        let song = SongInfo {
+            id,
+            name,
+            singer,
+            album,
+            album_id,
+            pic_url,
+            duration,
+            song_url: String::new(),
+            quality: SongQualityState {
+                available,
+                selected: None,
+                actual: None,
+            },
+            copyright,
+        };
+
+        let play_count = entry.get("playCount").and_then(|v| v.as_u64()).unwrap_or(0);
+        let score = entry.get("score").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+        items.push(PlayRecordItem {
+            song,
+            play_count,
+            score,
+        });
+    }
+    Ok(items)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_play_record_response() {
+        let json = r#"{
+            "code": 200,
+            "weekData": [
+                {
+                    "playCount": 18,
+                    "score": 100,
+                    "song": {
+                        "id": 1001,
+                        "name": "晴天",
+                        "ar": [{"name": "周杰伦"}],
+                        "al": {"id": 501, "name": "叶惠美", "picUrl": "https://img/1.jpg"},
+                        "dt": 269000,
+                        "fee": 1,
+                        "privilege": {"st": 0, "fee": 1, "playMaxBrLevel": "jymaster"}
+                    }
+                }
+            ]
+        }"#;
+        let items = parse_play_record_response(json, PlayRecordType::Week).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].song.id, 1001);
+        assert_eq!(items[0].song.name, "晴天");
+        assert_eq!(items[0].song.singer, "周杰伦");
+        assert_eq!(items[0].play_count, 18);
+        assert_eq!(items[0].score, 100);
+        assert!(items[0].song.quality.available.contains(&SongQuality::Master));
+    }
 
     #[test]
     fn test_weapi_encrypt_and_scrobble_payload() {

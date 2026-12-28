@@ -163,6 +163,20 @@
                 <property name="halign">end</property>
                 <property name="valign">center</property>
                 <child>
+                    <object class="GtkLabel" id="play_count_label">
+                        <property name="visible">False</property>
+                        <property name="valign">center</property>
+                        <property name="single-line-mode">True</property>
+                        <property name="margin-end">6</property>
+                        <attributes>
+                            <attribute name="font-features" value="tnum=1" />
+                        </attributes>
+                        <style>
+                            <class name="song-playcount-pill" />
+                        </style>
+                    </object>
+                </child>
+                <child>
                     <object class="GtkButton" id="play_next_button">
                         <property name="valign">center</property>
                         <property name="icon-name">list-add-symbolic</property>

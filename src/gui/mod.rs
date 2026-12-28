@@ -6,6 +6,7 @@
 
 mod discover;
 mod my_page;
+mod play_record_page;
 mod player_controls;
 mod playlist_lyrics;
 mod preferences;
@@ -23,6 +24,7 @@ mod user_menus;
 
 pub use discover::*;
 pub use my_page::*;
+pub use play_record_page::*;
 pub use player_controls::*;
 pub use playlist_lyrics::*;
 pub use preferences::*;

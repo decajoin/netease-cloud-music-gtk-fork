@@ -116,6 +116,12 @@ mod imp {
         }
 
         #[template_callback]
+        fn play_record_cb(&self) {
+            let sender = self.sender.get().unwrap();
+            sender.send_blocking(Action::ToMyPagePlayRecord).unwrap();
+        }
+
+        #[template_callback]
         fn radio_cb(&self) {
             let sender = self.sender.get().unwrap();
             sender.send_blocking(Action::ToMyPageRadio).unwrap();

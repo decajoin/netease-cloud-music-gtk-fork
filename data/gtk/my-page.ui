@@ -11,14 +11,14 @@
                 <property name="halign">fill</property>
                 <property name="hexpand">true</property>
                 <property name="margin-top">30</property>
-                <property name="maximum-size">1000</property>
-                <property name="tightening-threshold">730</property>
+                <property name="maximum-size">1060</property>
+                <property name="tightening-threshold">760</property>
                 <child>
                     <object class="GtkBox">
                         <property name="halign">center</property>
                         <property name="valign">start</property>
                         <property name="orientation">horizontal</property>
-                        <property name="spacing">32</property>
+                        <property name="spacing">22</property>
                         <child>
                             <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -26,7 +26,7 @@
                                 <child>
                                     <object class="AdwAvatar" id="daily_rec_avatar">
                                         <property name="icon-name">x-office-calendar-symbolic</property>
-                                        <property name="size">100</property>
+                                        <property name="size">88</property>
                                         <child>
                                             <object class="GtkGestureClick">
                                                 <signal name="pressed" handler="daily_rec_cb" swapped="true" />
@@ -53,7 +53,7 @@
                                 <child>
                                     <object class="AdwAvatar">
                                         <property name="icon-name">personal-fm-symbolic</property>
-                                        <property name="size">100</property>
+                                        <property name="size">88</property>
                                         <child>
                                             <object class="GtkGestureClick">
                                                 <signal name="pressed" handler="personal_fm_cb" swapped="true" />
@@ -80,7 +80,7 @@
                                 <child>
                                     <object class="AdwAvatar">
                                         <property name="icon-name">emote-love-symbolic</property>
-                                        <property name="size">100</property>
+                                        <property name="size">88</property>
                                         <child>
                                             <object class="GtkGestureClick">
                                                 <signal name="pressed" handler="heartbeat_cb" swapped="true" />
@@ -106,8 +106,35 @@
                                 <property name="orientation">vertical</property>
                                 <child>
                                     <object class="AdwAvatar">
+                                        <property name="icon-name">play-record-symbolic</property>
+                                        <property name="size">88</property>
+                                        <child>
+                                            <object class="GtkGestureClick">
+                                                <signal name="pressed" handler="play_record_cb" swapped="true" />
+                                            </object>
+                                        </child>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel">
+                                        <property name="halign">center</property>
+                                        <property name="valign">center</property>
+                                        <property name="margin-top">6</property>
+                                        <property name="label" translatable="yes">Listening Ranking</property>
+                                        <attributes>
+                                            <attribute name="size" value="15000" />
+                                        </attributes>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <child>
+                                    <object class="AdwAvatar">
                                         <property name="icon-name">audio-headphones-symbolic</property>
-                                        <property name="size">100</property>
+                                        <property name="size">88</property>
                                         <child>
                                             <object class="GtkGestureClick">
                                                 <signal name="pressed" handler="radio_cb" swapped="true" />
@@ -134,7 +161,7 @@
                                 <child>
                                     <object class="AdwAvatar">
                                         <property name="icon-name">weather-overcast-symbolic</property>
-                                        <property name="size">100</property>
+                                        <property name="size">88</property>
                                         <child>
                                             <object class="GtkGestureClick">
                                                 <signal name="pressed" handler="cloud_disk_cb" swapped="true" />
@@ -161,7 +188,7 @@
                                 <child>
                                     <object class="AdwAvatar">
                                         <property name="icon-name">media-optical-bd-symbolic</property>
-                                        <property name="size">100</property>
+                                        <property name="size">88</property>
                                         <child>
                                             <object class="GtkGestureClick">
                                                 <signal name="pressed" handler="collection_album_cb" swapped="true" />
@@ -188,7 +215,7 @@
                                 <child>
                                     <object class="AdwAvatar">
                                         <property name="icon-name">non-starred-symbolic</property>
-                                        <property name="size">100</property>
+                                        <property name="size">88</property>
                                         <child>
                                             <object class="GtkGestureClick">
                                                 <signal name="pressed" handler="collection_songlist_cb" swapped="true" />

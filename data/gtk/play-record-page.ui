@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+    <requires lib="gtk" version="4.0" />
+    <template class="PlayRecordPage" parent="GtkBox">
+        <property name="valign">fill</property>
+        <property name="halign">fill</property>
+        <property name="hexpand">true</property>
+        <property name="vexpand">true</property>
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <child>
+            <object class="AdwClamp">
+                <property name="hexpand">true</property>
+                <property name="margin-top">20</property>
+                <property name="margin-start">20</property>
+                <property name="margin-end">20</property>
+                <property name="maximum-size">1120</property>
+                <property name="tightening-threshold">760</property>
+                <child>
+                    <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="hexpand">true</property>
+                        <property name="spacing">12</property>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">14</property>
+                                <property name="valign">center</property>
+                                <child>
+                                    <object class="GtkLabel" id="title_label">
+                                        <property name="label" translatable="yes">Listening Ranking</property>
+                                        <property name="halign">start</property>
+                                        <style>
+                                            <class name="hero-title-label" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel" id="num_label">
+                                        <property name="label" translatable="yes">0 songs</property>
+                                        <property name="halign">start</property>
+                                        <property name="valign">end</property>
+                                        <property name="margin-bottom">3</property>
+                                        <style>
+                                            <class name="hero-meta-label" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkBox">
+                                        <property name="orientation">horizontal</property>
+                                        <property name="spacing">2</property>
+                                        <property name="halign">end</property>
+                                        <property name="valign">center</property>
+                                        <property name="hexpand">true</property>
+                                        <style>
+                                            <class name="record-segment-box" />
+                                        </style>
+                                        <child>
+                                            <object class="GtkToggleButton" id="week_button">
+                                                <property name="label" translatable="yes">Recent Week</property>
+                                                <property name="active">true</property>
+                                                <signal name="toggled" handler="week_toggled_cb" swapped="true" />
+                                                <style>
+                                                    <class name="record-segment-btn" />
+                                                </style>
+                                            </object>
+                                        </child>
+                                        <child>
+                                            <object class="GtkToggleButton" id="all_button">
+                                                <property name="label" translatable="yes">All Time</property>
+                                                <property name="group">week_button</property>
+                                                <signal name="toggled" handler="all_toggled_cb" swapped="true" />
+                                                <style>
+                                                    <class name="record-segment-btn" />
+                                                </style>
+                                            </object>
+                                        </child>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">10</property>
+                                <property name="valign">center</property>
+                                <property name="hexpand">true</property>
+                                <child>
+                                    <object class="GtkButton" id="play_button">
+                                        <property name="halign">start</property>
+                                        <property name="valign">center</property>
+                                        <signal name="clicked" handler="play_button_clicked_cb" swapped="true" />
+                                        <property name="tooltip-text" translatable="yes">Play songs list</property>
+                                        <style>
+                                            <class name="hero-play-btn" />
+                                        </style>
+                                        <child>
+                                            <object class="GtkBox">
+                                                <property name="orientation">horizontal</property>
+                                                <property name="spacing">6</property>
+                                                <property name="halign">center</property>
+                                                <child>
+                                                    <object class="GtkImage">
+                                                        <property name="icon-name">media-playback-start-symbolic</property>
+                                                        <property name="pixel-size">15</property>
+                                                    </object>
+                                                </child>
+                                                <child>
+                                                    <object class="GtkLabel">
+                                                        <property name="label" translatable="yes">Play All</property>
+                                                    </object>
+                                                </child>
+                                            </object>
+                                        </child>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkButton" id="locate_button">
+                                        <property name="halign">start</property>
+                                        <property name="valign">center</property>
+                                        <property name="icon-name">find-location-symbolic</property>
+                                        <signal name="clicked" handler="locate_button_clicked_cb" swapped="true" />
+                                        <property name="tooltip-text" translatable="yes">Locate currently playing song</property>
+                                        <style>
+                                            <class name="hero-secondary-btn" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkButton" id="refresh_button">
+                                        <property name="halign">start</property>
+                                        <property name="valign">center</property>
+                                        <property name="icon-name">view-refresh-symbolic</property>
+                                        <signal name="clicked" handler="refresh_button_clicked_cb" swapped="true" />
+                                        <property name="tooltip-text" translatable="yes">Refresh ranking</property>
+                                        <style>
+                                            <class name="hero-secondary-btn" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkSearchEntry" id="search_entry">
+                                        <property name="halign">end</property>
+                                        <property name="valign">center</property>
+                                        <property name="hexpand">true</property>
+                                        <property name="width-request">230</property>
+                                        <property name="placeholder-text" translatable="yes">Filter songs or artists...</property>
+                                        <signal name="search-changed" handler="search_changed_cb" swapped="true" />
+                                        <signal name="stop-search" handler="stop_search_cb" swapped="true" />
+                                        <style>
+                                            <class name="hero-search-entry" />
+                                        </style>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+            </object>
+        </child>
+        <child>
+            <object class="GtkOverlay">
+                <property name="vexpand">true</property>
+                <property name="hexpand">true</property>
+                <child>
+                    <object class="SongListView" id="songs_list"></object>
+                </child>
+                <child type="overlay">
+                    <object class="GtkLabel" id="empty_label">
+                        <property name="visible">False</property>
+                        <property name="halign">center</property>
+                        <property name="valign">center</property>
+                        <property name="label" translatable="yes">No listening records yet</property>
+                        <style>
+                            <class name="dim-label" />
+                            <class name="title-3" />
+                        </style>
+                    </object>
+                </child>
+                <child type="overlay">
+                    <object class="GtkSpinner" id="loading_spinner">
+                        <property name="halign">center</property>
+                        <property name="valign">center</property>
+                        <property name="width-request">50</property>
+                        <property name="height-request">50</property>
+                        <property name="spinning">False</property>
+                    </object>
+                </child>
+            </object>
+        </child>
+    </template>
+</interface>

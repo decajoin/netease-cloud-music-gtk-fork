@@ -790,5 +790,29 @@ msgstr "同步听歌记录"
 msgid "Report played tracks to NetEase Cloud Music history and charts"
 msgstr "将播放过的歌曲同步到网易云最近播放、听歌排行与年度报告"
 
+#: data/gtk/my-page.ui data/gtk/play-record-page.ui src/application.rs
+msgid "Listening Ranking"
+msgstr "听歌排行"
+
+#: data/gtk/play-record-page.ui
+msgid "Recent Week"
+msgstr "最近一周"
+
+#: data/gtk/play-record-page.ui
+msgid "All Time"
+msgstr "所有时间"
+
+#: data/gtk/play-record-page.ui
+msgid "Refresh ranking"
+msgstr "刷新排行"
+
+#: data/gtk/play-record-page.ui
+msgid "No listening records yet"
+msgstr "暂无听歌排行记录"
+
+#: src/gui/songlist_row.rs
+msgid "{count} plays"
+msgstr "{count} 次"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"
