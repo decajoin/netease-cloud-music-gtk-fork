@@ -11,7 +11,7 @@ list.songlist-modern {
 }
 
 .song-list-header {
-    padding: 6px 12px 8px 12px;
+    padding: 6px 10px 8px 10px;
     border-bottom: 1px solid alpha(@theme_fg_color, 0.08);
     margin-bottom: 4px;
 }

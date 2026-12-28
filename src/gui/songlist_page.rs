@@ -78,7 +78,7 @@ impl SonglistPage {
     fn apply_cover_from_file(&self, path: &Path) {
         let imp = self.imp();
         if let Ok(texture) = gdk::Texture::from_filename(path) {
-            imp.cover_picture.set_paintable(Some(&texture));
+            imp.cover_image.set_paintable(Some(&texture));
             imp.cover_stack.set_visible_child_name("image");
         }
         if let Some(blurred) = make_blurred_ambient_texture(path) {
@@ -117,7 +117,7 @@ impl SonglistPage {
 
         // 设置封面图与自动氛围背景
         imp.cover_stack.set_visible_child_name("placeholder");
-        imp.cover_picture.set_paintable(Option::<&gdk::Texture>::None);
+        imp.cover_image.set_paintable(Option::<&gdk::Texture>::None);
         imp.ambient_picture.set_paintable(Option::<&gdk::Texture>::None);
         let mut path = CACHE.clone();
         path.push(format!("{}-songlist.jpg", songlist.id));
@@ -458,8 +458,8 @@ mod imp {
         pub custom_bg_picture: TemplateChild<Picture>,
         #[template_child(id = "cover_stack")]
         pub cover_stack: TemplateChild<Stack>,
-        #[template_child(id = "cover_picture")]
-        pub cover_picture: TemplateChild<Picture>,
+        #[template_child(id = "cover_image")]
+        pub cover_image: TemplateChild<Image>,
         #[template_child(id = "play_count_pill")]
         pub play_count_pill: TemplateChild<Box>,
         #[template_child(id = "play_count_label")]

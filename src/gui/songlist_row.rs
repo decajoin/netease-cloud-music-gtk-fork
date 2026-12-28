@@ -121,7 +121,7 @@ impl SonglistRow {
 
     pub fn set_cover_texture(&self, texture: &gdk::Texture) {
         let imp = self.imp();
-        imp.cover_picture.set_paintable(Some(texture));
+        imp.cover_image.set_paintable(Some(texture));
         imp.cover_stack.set_visible_child_name("image");
     }
 
@@ -339,7 +339,7 @@ mod imp {
         #[template_child]
         pub cover_stack: TemplateChild<Stack>,
         #[template_child]
-        pub cover_picture: TemplateChild<Picture>,
+        pub cover_image: TemplateChild<Image>,
         #[template_child]
         pub title_label: TemplateChild<Label>,
         #[template_child]
