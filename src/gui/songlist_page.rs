@@ -8,7 +8,7 @@ use chrono::{TimeZone, Utc};
 use gettextrs::gettext;
 use gio::Settings;
 use glib::{ParamSpec, ParamSpecBoolean, SendWeakRef, Value, clone};
-pub(crate) use gtk::{CompositeTemplate, gdk, gdk_pixbuf, glib, prelude::*, subclass::prelude::*, *};
+pub(crate) use gtk::{CompositeTemplate, gdk, glib, prelude::*, subclass::prelude::*, *};
 use ncm_api::SongList;
 use once_cell::sync::{Lazy, OnceCell};
 
@@ -364,81 +364,6 @@ pub(crate) fn format_play_count(count: u64) -> String {
     } else {
         count.to_string()
     }
-}
-
-/// 将封面图快速缩小并做 3 遍可分离盒式模糊，生成丝滑柔和的 Hero 氛围背景纹理。
-fn make_blurred_ambient_texture(path: &Path) -> Option<gdk::Texture> {
-    let pixbuf = gdk_pixbuf::Pixbuf::from_file_at_scale(path, 48, 48, false).ok()?;
-    let w = pixbuf.width() as usize;
-    let h = pixbuf.height() as usize;
-    let ch = pixbuf.n_channels() as usize;
-    let stride = pixbuf.rowstride() as usize;
-    if w == 0 || h == 0 || (ch != 3 && ch != 4) {
-        return None;
-    }
-    let src_bytes = pixbuf.read_pixel_bytes();
-    let src = src_bytes.as_ref();
-    let mut cur = vec![0u8; w * h * ch];
-    for y in 0..h {
-        let row_start = y * stride;
-        let dst_start = y * w * ch;
-        cur[dst_start..dst_start + w * ch].copy_from_slice(&src[row_start..row_start + w * ch]);
-    }
-    let mut tmp = vec![0u8; cur.len()];
-
-    // 3-pass separable box blur (radius = 3)
-    const R: isize = 3;
-    for _ in 0..3 {
-        // horizontal
-        for y in 0..h {
-            for x in 0..w {
-                let mut acc = [0u32; 4];
-                let mut cnt = 0u32;
-                for dx in -R..=R {
-                    let nx = (x as isize + dx).clamp(0, w as isize - 1) as usize;
-                    let idx = (y * w + nx) * ch;
-                    for c in 0..ch {
-                        acc[c] += cur[idx + c] as u32;
-                    }
-                    cnt += 1;
-                }
-                let out = (y * w + x) * ch;
-                for c in 0..ch {
-                    tmp[out + c] = (acc[c] / cnt) as u8;
-                }
-            }
-        }
-        // vertical
-        for y in 0..h {
-            for x in 0..w {
-                let mut acc = [0u32; 4];
-                let mut cnt = 0u32;
-                for dy in -R..=R {
-                    let ny = (y as isize + dy).clamp(0, h as isize - 1) as usize;
-                    let idx = (ny * w + x) * ch;
-                    for c in 0..ch {
-                        acc[c] += tmp[idx + c] as u32;
-                    }
-                    cnt += 1;
-                }
-                let out = (y * w + x) * ch;
-                for c in 0..ch {
-                    cur[out + c] = (acc[c] / cnt) as u8;
-                }
-            }
-        }
-    }
-
-    let blurred = gdk_pixbuf::Pixbuf::from_bytes(
-        &glib::Bytes::from_owned(cur),
-        gdk_pixbuf::Colorspace::Rgb,
-        pixbuf.has_alpha(),
-        8,
-        w as i32,
-        h as i32,
-        (w * ch) as i32,
-    );
-    Some(gdk::Texture::for_pixbuf(&blurred))
 }
 
 mod imp {

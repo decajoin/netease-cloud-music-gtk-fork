@@ -846,5 +846,21 @@ msgstr "私人云端曲库"
 msgid "Subscribed podcasts"
 msgstr "订阅的播客电台"
 
+#: data/gtk/playlist-lyrics-page.ui
+msgid "Play Queue"
+msgstr "播放队列"
+
+#: data/gtk/playlist-lyrics-page.ui
+msgid "Cover View"
+msgstr "沉浸封面"
+
+#: data/gtk/playlist-lyrics-page.ui
+msgid "Immersive cover view"
+msgstr "切换沉浸大封面模式"
+
+#: data/gtk/playlist-lyrics-page.ui
+msgid "Show play queue"
+msgstr "返回播放队列"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

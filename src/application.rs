@@ -204,6 +204,7 @@ pub enum Action {
     GstCacheDownloadComplete(String),
     ScaleSeekUpdate(u64),
     ScaleValueUpdate,
+    SeekTo(u64),
 
     InitMpris(MprisController),
 
@@ -1803,6 +1804,9 @@ impl NeteaseCloudMusicGtk4Application {
             }
             Action::ScaleValueUpdate => {
                 window.scale_value_update();
+            }
+            Action::SeekTo(usec) => {
+                window.seek_to(usec);
             }
 
             Action::PageBack => {

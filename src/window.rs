@@ -257,6 +257,14 @@ impl NeteaseCloudMusicGtk4Window {
         self.imp().current_song_id.get()
     }
 
+    pub fn current_song(&self) -> Option<SongInfo> {
+        self.imp().player_controls.get().get_current_song()
+    }
+
+    pub fn seek_to(&self, position_usec: u64) {
+        self.imp().player_controls.get().seek_to(position_usec);
+    }
+
     fn setup_action(&self) {
         let imp = self.imp();
         let sender_ = imp.sender.get().unwrap().clone();
