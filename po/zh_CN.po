@@ -767,12 +767,12 @@ msgid "Reset to default"
 msgstr "恢复默认"
 
 #: data/gtk/preferences.ui
-msgid "Background visibility"
-msgstr "背景可见度"
+msgid "Background opacity"
+msgstr "背景透明度"
 
 #: data/gtk/preferences.ui
-msgid "Opacity of the custom background image"
-msgstr "自定义歌单背景图片的显示透明度"
+msgid "Adjust opacity of playlist and lyrics cover ambient glow and custom background"
+msgstr "调节歌单页、歌词页封面氛围与自定义背景图的显示强度（0% 为关闭）"
 
 #: src/gui/preferences.rs
 msgid "Images"

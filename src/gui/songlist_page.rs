@@ -59,7 +59,8 @@ impl SonglistPage {
             return;
         };
         let bg_path = settings.string("custom-bg-path");
-        let opacity = settings.double("custom-bg-opacity").clamp(0.10, 0.90);
+        let opacity = settings.double("custom-bg-opacity").clamp(0.0, 1.0);
+        imp.ambient_picture.set_opacity(opacity);
         let path = Path::new(bg_path.as_str());
         if !bg_path.is_empty() && path.is_file() {
             if let Ok(texture) = gdk::Texture::from_filename(path) {

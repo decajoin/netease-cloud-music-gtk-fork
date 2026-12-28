@@ -184,21 +184,39 @@
                         </child>
                         <child>
                             <object class="AdwActionRow">
-                                <property name="title" translatable="yes">Background visibility</property>
-                                <property name="subtitle" translatable="yes">Opacity of the custom background image</property>
+                                <property name="title" translatable="yes">Background opacity</property>
+                                <property name="subtitle" translatable="yes">Adjust opacity of playlist and lyrics cover ambient glow and custom background</property>
                                 <child>
-                                    <object class="GtkScale" id="bg_opacity_scale">
+                                    <object class="GtkBox">
+                                        <property name="orientation">horizontal</property>
+                                        <property name="spacing">8</property>
                                         <property name="valign">center</property>
-                                        <property name="width-request">150</property>
-                                        <property name="draw-value">False</property>
-                                        <property name="adjustment">
-                                            <object class="GtkAdjustment" id="bg_opacity_adjustment">
-                                                <property name="lower">0.15</property>
-                                                <property name="upper">0.85</property>
-                                                <property name="step-increment">0.05</property>
-                                                <property name="value">0.42</property>
+                                        <child>
+                                            <object class="GtkScale" id="bg_opacity_scale">
+                                                <property name="valign">center</property>
+                                                <property name="width-request">150</property>
+                                                <property name="draw-value">False</property>
+                                                <property name="adjustment">
+                                                    <object class="GtkAdjustment" id="bg_opacity_adjustment">
+                                                        <property name="lower">0.0</property>
+                                                        <property name="upper">1.0</property>
+                                                        <property name="step-increment">0.01</property>
+                                                        <property name="page-increment">0.05</property>
+                                                        <property name="value">0.42</property>
+                                                    </object>
+                                                </property>
                                             </object>
-                                        </property>
+                                        </child>
+                                        <child>
+                                            <object class="GtkLabel" id="bg_opacity_value_label">
+                                                <property name="label">42%</property>
+                                                <property name="width-chars">4</property>
+                                                <property name="xalign">1</property>
+                                                <style>
+                                                    <class name="prefs-opacity-value" />
+                                                </style>
+                                            </object>
+                                        </child>
                                     </object>
                                 </child>
                             </object>

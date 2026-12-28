@@ -93,6 +93,15 @@ impl NeteaseCloudMusicGtk4Preferences {
             .bind("custom-bg-opacity", &bg_opacity_adj, "value")
             .flags(SettingsBindFlags::DEFAULT)
             .build();
+        let bg_val_label = self.imp().bg_opacity_value_label.get();
+        bg_val_label.set_label(&format!("{}%", (bg_opacity_adj.value() * 100.0).round() as i32));
+        bg_opacity_adj.connect_value_changed(clone!(
+            #[weak]
+            bg_val_label,
+            move |adj| {
+                bg_val_label.set_label(&format!("{}%", (adj.value() * 100.0).round() as i32));
+            }
+        ));
 
         self.refresh_custom_bg_row();
     }
@@ -102,7 +111,6 @@ impl NeteaseCloudMusicGtk4Preferences {
         let bg_path = self.settings().string("custom-bg-path");
         let has_bg = !bg_path.is_empty();
         imp.clear_bg_button.set_visible(has_bg);
-        imp.bg_opacity_scale.set_sensitive(has_bg);
         if has_bg {
             let name = Path::new(bg_path.as_str())
                 .file_name()
@@ -193,6 +201,8 @@ mod imp {
         pub bg_opacity_scale: TemplateChild<Scale>,
         #[template_child]
         pub bg_opacity_adjustment: TemplateChild<Adjustment>,
+        #[template_child]
+        pub bg_opacity_value_label: TemplateChild<Label>,
     }
 
     #[glib::object_subclass]
