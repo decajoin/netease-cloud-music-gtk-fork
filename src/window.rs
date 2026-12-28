@@ -506,9 +506,16 @@ impl NeteaseCloudMusicGtk4Window {
     }
 
     pub fn set_user_like_songs(&self, song_ids: &[u64]) {
+        let imp = self.imp();
         song_ids
             .iter()
-            .for_each(|id| self.imp().user_like_song_add(id.to_owned()));
+            .for_each(|id| imp.user_like_song_add(id.to_owned()));
+        // 登录后同步刷新启动时从本地恢复的当前歌曲红心状态
+        if let Some(song) = imp.player_controls.get().get_current_song() {
+            let liked = imp.user_like_song_contains(&song.id);
+            imp.player_controls.get().set_property("like", liked);
+            self.emit_by_name::<()>("song-like-changed", &[&song.id, &liked]);
+        }
     }
 
     pub fn set_user_qrimage(&self, path: PathBuf) {
@@ -759,6 +766,9 @@ impl NeteaseCloudMusicGtk4Window {
 
         // 恢复播放列表UI（如果有保存的播放列表）
         if player_controls.restore_playlist_ui() {
+            if let Some(song) = player_controls.get_current_song() {
+                imp.current_song_id.set(song.id);
+            }
             let player_revealer = imp.player_revealer.get();
             player_revealer.set_visible(true);
             player_revealer.set_reveal_child(true);
