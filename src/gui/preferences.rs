@@ -10,8 +10,9 @@ use gettextrs::gettext;
 use gio::Settings;
 use glib::{clone, source::Priority};
 use gtk::gio::SettingsBindFlags;
-use gtk::{glib, prelude::*, subclass::prelude::*, CompositeTemplate, *};
+use gtk::{CompositeTemplate, gio, glib, prelude::*, subclass::prelude::*, *};
 use once_cell::sync::OnceCell;
+use std::path::Path;
 
 use crate::application::Action;
 
@@ -80,6 +81,32 @@ impl NeteaseCloudMusicGtk4Preferences {
             .bind("desktop-lyrics", &desktop_lyrics, "active")
             .flags(SettingsBindFlags::DEFAULT)
             .build();
+
+        let bg_opacity_adj = self.imp().bg_opacity_adjustment.get();
+        self.settings()
+            .bind("custom-bg-opacity", &bg_opacity_adj, "value")
+            .flags(SettingsBindFlags::DEFAULT)
+            .build();
+
+        self.refresh_custom_bg_row();
+    }
+
+    pub fn refresh_custom_bg_row(&self) {
+        let imp = self.imp();
+        let bg_path = self.settings().string("custom-bg-path");
+        let has_bg = !bg_path.is_empty();
+        imp.clear_bg_button.set_visible(has_bg);
+        imp.bg_opacity_scale.set_sensitive(has_bg);
+        if has_bg {
+            let name = Path::new(bg_path.as_str())
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(bg_path.as_str());
+            imp.custom_bg_row.set_subtitle(name);
+        } else {
+            imp.custom_bg_row
+                .set_subtitle(&gettext("Default cover ambient glow"));
+        }
     }
 
     pub fn set_sender(&self, sender: Sender<Action>) {
@@ -148,6 +175,16 @@ mod imp {
         pub clear_cache_button: TemplateChild<Button>,
         #[template_child]
         pub desktop_lyrics: TemplateChild<Switch>,
+        #[template_child]
+        pub custom_bg_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub choose_bg_button: TemplateChild<Button>,
+        #[template_child]
+        pub clear_bg_button: TemplateChild<Button>,
+        #[template_child]
+        pub bg_opacity_scale: TemplateChild<Scale>,
+        #[template_child]
+        pub bg_opacity_adjustment: TemplateChild<Adjustment>,
     }
 
     #[glib::object_subclass]
@@ -168,6 +205,56 @@ mod imp {
 
     #[gtk::template_callbacks]
     impl NeteaseCloudMusicGtk4Preferences {
+        #[template_callback]
+        fn choose_bg_clicked_cb(&self) {
+            let filter = FileFilter::new();
+            filter.set_name(Some(&gettext("Images")));
+            filter.add_mime_type("image/png");
+            filter.add_mime_type("image/jpeg");
+            filter.add_mime_type("image/webp");
+            let filters = gio::ListStore::new::<FileFilter>();
+            filters.append(&filter);
+
+            let dialog = FileDialog::builder()
+                .title(gettext("Choose background image"))
+                .modal(true)
+                .filters(&filters)
+                .build();
+
+            let parent = self
+                .obj()
+                .root()
+                .and_downcast::<Window>();
+            let prefs = self.obj().clone();
+            dialog.open(
+                parent.as_ref(),
+                gio::Cancellable::NONE,
+                clone!(
+                    #[weak]
+                    prefs,
+                    move |res| {
+                        if let Ok(file) = res {
+                            if let Some(path) = file.path() {
+                                if let Some(path_str) = path.to_str() {
+                                    let _ = prefs
+                                        .settings()
+                                        .set_string("custom-bg-path", path_str);
+                                    prefs.refresh_custom_bg_row();
+                                }
+                            }
+                        }
+                    }
+                ),
+            );
+        }
+
+        #[template_callback]
+        fn clear_bg_clicked_cb(&self) {
+            let prefs = self.obj();
+            let _ = prefs.settings().set_string("custom-bg-path", "");
+            prefs.refresh_custom_bg_row();
+        }
+
         #[template_callback]
         fn clear_cache_clicked_cb(&self) {
             let btn = self.clear_cache_button.get();

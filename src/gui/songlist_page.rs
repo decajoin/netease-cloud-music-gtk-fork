@@ -6,20 +6,22 @@
 use async_channel::Sender;
 use chrono::{TimeZone, Utc};
 use gettextrs::gettext;
-use glib::{ParamSpec, ParamSpecBoolean, Value};
-pub(crate) use gtk::{CompositeTemplate, glib, prelude::*, subclass::prelude::*, *};
+use gio::Settings;
+use glib::{ParamSpec, ParamSpecBoolean, SendWeakRef, Value, clone};
+pub(crate) use gtk::{CompositeTemplate, gdk, gdk_pixbuf, glib, prelude::*, subclass::prelude::*, *};
 use ncm_api::SongList;
 use once_cell::sync::{Lazy, OnceCell};
 
 use crate::{
     application::Action,
-    gui::songlist_view::SongListView,
-    model::{DiscoverSubPage, ImageDownloadImpl, SongListDetail},
+    gui::songlist_view::{SongListView, ensure_songlist_css},
+    model::{DiscoverSubPage, SongListDetail},
     path::CACHE,
     utils::*,
 };
 use std::{
     cell::{Cell, RefCell},
+    path::Path,
     rc::Rc,
     sync::Arc,
 };
@@ -27,7 +29,7 @@ use std::{
 glib::wrapper! {
     pub struct SonglistPage(ObjectSubclass<imp::SonglistPage>)
         @extends gtk::Widget, gtk::Box,
-        @implements gtk::Accessible, gtk::Buildable,gtk::ConstraintTarget, gtk::Orientable;
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
 }
 
 impl SonglistPage {
@@ -51,6 +53,39 @@ impl SonglistPage {
         }
     }
 
+    pub fn refresh_background(&self) {
+        let imp = self.imp();
+        let Some(settings) = imp.settings.get() else {
+            return;
+        };
+        let bg_path = settings.string("custom-bg-path");
+        let opacity = settings.double("custom-bg-opacity").clamp(0.10, 0.90);
+        let path = Path::new(bg_path.as_str());
+        if !bg_path.is_empty() && path.is_file() {
+            if let Ok(texture) = gdk::Texture::from_filename(path) {
+                imp.custom_bg_picture.set_paintable(Some(&texture));
+                imp.custom_bg_picture.set_opacity(opacity);
+                imp.custom_bg_box.set_visible(true);
+                imp.ambient_box.set_visible(false);
+                return;
+            }
+        }
+        imp.custom_bg_picture.set_paintable(Option::<&gdk::Texture>::None);
+        imp.custom_bg_box.set_visible(false);
+        imp.ambient_box.set_visible(true);
+    }
+
+    fn apply_cover_from_file(&self, path: &Path) {
+        let imp = self.imp();
+        if let Ok(texture) = gdk::Texture::from_filename(path) {
+            imp.cover_picture.set_paintable(Some(&texture));
+            imp.cover_stack.set_visible_child_name("image");
+        }
+        if let Some(blurred) = make_blurred_ambient_texture(path) {
+            imp.ambient_picture.set_paintable(Some(&blurred));
+        }
+    }
+
     pub fn init_songlist_info(&self, songlist: &SongList, is_album: bool, is_logined: bool) {
         let imp = self.imp();
         let sender = imp.sender.get().unwrap();
@@ -58,27 +93,50 @@ impl SonglistPage {
 
         if is_album {
             imp.time_label.set_visible(true);
+        } else {
+            imp.time_label.set_visible(false);
         }
 
-        // 判断是否显示收藏按钮
+        if !songlist.author.is_empty() {
+            imp.author_label.set_label(&songlist.author);
+            imp.author_label.set_visible(true);
+        } else {
+            imp.author_label.set_visible(false);
+        }
+        imp.play_count_pill.set_visible(false);
+
+        // 判断是否显示收藏按钮（「我喜欢的音乐」special_type == 5 隐藏收藏歌单按钮）
         let like_button = imp.like_button.get();
         if is_logined {
-            like_button.set_visible(true);
+            like_button.set_visible(songlist.special_type != 5);
             imp.songs_list.set_property("no-act-like", false);
         } else {
             like_button.set_visible(false);
             imp.songs_list.set_property("no-act-like", true);
         }
 
-        // 设置专辑图
-        let cover_image = imp.cover_image.get();
+        // 设置封面图与自动氛围背景
+        imp.cover_stack.set_visible_child_name("placeholder");
+        imp.cover_picture.set_paintable(Option::<&gdk::Texture>::None);
+        imp.ambient_picture.set_paintable(Option::<&gdk::Texture>::None);
         let mut path = CACHE.clone();
         path.push(format!("{}-songlist.jpg", songlist.id));
-        if !path.exists() {
-            cover_image.set_icon_name(Some("image-missing-symbolic"));
-            cover_image.set_from_net(songlist.cover_img_url.to_owned(), path, (140, 140), sender);
-        } else {
-            cover_image.set_from_file(Some(&path));
+        if path.exists() {
+            self.apply_cover_from_file(&path);
+        } else if !songlist.cover_img_url.is_empty() {
+            let page_weak = SendWeakRef::from(self.downgrade());
+            let path_cb = path.clone();
+            let _ = sender.send_blocking(Action::DownloadImage(
+                songlist.cover_img_url.to_owned(),
+                path,
+                320,
+                320,
+                Some(Arc::new(move |_| {
+                    if let Some(page) = page_weak.upgrade() {
+                        page.apply_cover_from_file(&path_cb);
+                    }
+                })),
+            ));
         }
 
         // 设置标题
@@ -94,6 +152,7 @@ impl SonglistPage {
         imp.search_entry.set_text("");
         imp.songs_list.set_filter_text("");
         imp.songs_list.clear_list();
+        self.refresh_background();
         // 页面创建时为加载态，列表填充完成后由 init_songlist 关闭
         self.set_property("loading", true);
     }
@@ -110,25 +169,68 @@ impl SonglistPage {
                 imp.songs_list.set_property("no-act-album", true);
                 imp.songs_list.set_property("no-act-remove", true);
                 imp.page_type.replace(Some(DiscoverSubPage::Album));
-                let dt = Utc
-                    .timestamp_millis_opt(detail.publish_time as i64)
-                    .unwrap();
-                let dt = dt.format("%Y-%m-%d");
-                imp.time_label.set_label(&format!("{}", dt,));
+                if let Some(dt) = Utc.timestamp_millis_opt(detail.publish_time as i64).single() {
+                    imp.time_label.set_label(&dt.format("%Y-%m-%d").to_string());
+                    imp.time_label.set_visible(true);
+                }
 
                 format!(
-                    "{}, {}",
+                    "{} · {}",
                     gettext_f("{num} songs", &[("num", &sis.len().to_string())]),
                     gettext_f("{num} favs", &[("num", &dy.sub_count.to_string())])
                 )
             }
-            SongListDetail::PlayList(_detail, dy) => {
+            SongListDetail::PlayList(pl_detail, dy) => {
                 self.set_property("like", dy.subscribed);
                 imp.songs_list.set_property("no-act-album", false);
                 imp.songs_list.set_property("no-act-remove", true);
                 imp.page_type.replace(Some(DiscoverSubPage::SongList));
+
+                if pl_detail.create_time > 0 {
+                    if let Some(dt) = Utc
+                        .timestamp_millis_opt(pl_detail.create_time as i64)
+                        .single()
+                    {
+                        let date_str = dt.format("%Y-%m-%d").to_string();
+                        imp.time_label
+                            .set_label(&gettext_f("Created {date}", &[("date", &date_str)]));
+                        imp.time_label.set_visible(true);
+                    }
+                }
+
+                if dy.play_count > 0 {
+                    imp.play_count_label
+                        .set_label(&format_play_count(dy.play_count));
+                    imp.play_count_pill.set_visible(true);
+                }
+
+                // 若初始未拿到封面但详情里有封面链接，则补拉一次
+                if imp.cover_stack.visible_child_name().as_deref() != Some("image")
+                    && !pl_detail.cover_img_url.is_empty()
+                {
+                    let mut path = CACHE.clone();
+                    path.push(format!("{}-songlist.jpg", pl_detail.id));
+                    if path.exists() {
+                        self.apply_cover_from_file(&path);
+                    } else if let Some(sender) = imp.sender.get() {
+                        let page_weak = SendWeakRef::from(self.downgrade());
+                        let path_cb = path.clone();
+                        let _ = sender.send_blocking(Action::DownloadImage(
+                            pl_detail.cover_img_url.clone(),
+                            path,
+                            320,
+                            320,
+                            Some(Arc::new(move |_| {
+                                if let Some(page) = page_weak.upgrade() {
+                                    page.apply_cover_from_file(&path_cb);
+                                }
+                            })),
+                        ));
+                    }
+                }
+
                 format!(
-                    "{}, {}",
+                    "{} · {}",
                     gettext_f("{num} songs", &[("num", &sis.len().to_string())]),
                     gettext_f("{num} favs", &[("num", &dy.booked_count.to_string())])
                 )
@@ -174,7 +276,7 @@ impl SonglistPage {
             .get()
             .set_visible(matches!(detail, SongListDetail::Radio(_)));
 
-        // 订阅窗口当前播放歌曲与收藏状态变化，使 ▶️ 与红心实时同步。
+        // 订阅窗口当前播放歌曲与收藏状态变化，使音柱与红心实时同步。
         if let Some(window) = self
             .root()
             .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
@@ -212,7 +314,6 @@ impl SonglistPage {
         if imp.radio_asc.get() {
             sis.reverse();
         }
-        // 电台行不显示收藏状态，用等长的占位数组保证行数正确即可
         let likes = vec![false; sis.len()];
         imp.songs_list.clear_list();
         imp.songs_list.init_new_list(&sis, &likes);
@@ -252,6 +353,94 @@ impl Default for SonglistPage {
     }
 }
 
+/// 格式化歌单播放量（万 / 亿紧凑展示）
+pub(crate) fn format_play_count(count: u64) -> String {
+    if count >= 100_000_000 {
+        format!("{:.1}亿", count as f64 / 100_000_000.0)
+    } else if count >= 100_000 {
+        format!("{}万", count / 10_000)
+    } else if count >= 10_000 {
+        format!("{:.1}万", count as f64 / 10_000.0)
+    } else {
+        count.to_string()
+    }
+}
+
+/// 将封面图快速缩小并做 3 遍可分离盒式模糊，生成丝滑柔和的 Hero 氛围背景纹理。
+fn make_blurred_ambient_texture(path: &Path) -> Option<gdk::Texture> {
+    let pixbuf = gdk_pixbuf::Pixbuf::from_file_at_scale(path, 48, 48, false).ok()?;
+    let w = pixbuf.width() as usize;
+    let h = pixbuf.height() as usize;
+    let ch = pixbuf.n_channels() as usize;
+    let stride = pixbuf.rowstride() as usize;
+    if w == 0 || h == 0 || (ch != 3 && ch != 4) {
+        return None;
+    }
+    let src_bytes = pixbuf.read_pixel_bytes();
+    let src = src_bytes.as_ref();
+    let mut cur = vec![0u8; w * h * ch];
+    for y in 0..h {
+        let row_start = y * stride;
+        let dst_start = y * w * ch;
+        cur[dst_start..dst_start + w * ch].copy_from_slice(&src[row_start..row_start + w * ch]);
+    }
+    let mut tmp = vec![0u8; cur.len()];
+
+    // 3-pass separable box blur (radius = 3)
+    const R: isize = 3;
+    for _ in 0..3 {
+        // horizontal
+        for y in 0..h {
+            for x in 0..w {
+                let mut acc = [0u32; 4];
+                let mut cnt = 0u32;
+                for dx in -R..=R {
+                    let nx = (x as isize + dx).clamp(0, w as isize - 1) as usize;
+                    let idx = (y * w + nx) * ch;
+                    for c in 0..ch {
+                        acc[c] += cur[idx + c] as u32;
+                    }
+                    cnt += 1;
+                }
+                let out = (y * w + x) * ch;
+                for c in 0..ch {
+                    tmp[out + c] = (acc[c] / cnt) as u8;
+                }
+            }
+        }
+        // vertical
+        for y in 0..h {
+            for x in 0..w {
+                let mut acc = [0u32; 4];
+                let mut cnt = 0u32;
+                for dy in -R..=R {
+                    let ny = (y as isize + dy).clamp(0, h as isize - 1) as usize;
+                    let idx = (ny * w + x) * ch;
+                    for c in 0..ch {
+                        acc[c] += tmp[idx + c] as u32;
+                    }
+                    cnt += 1;
+                }
+                let out = (y * w + x) * ch;
+                for c in 0..ch {
+                    cur[out + c] = (acc[c] / cnt) as u8;
+                }
+            }
+        }
+    }
+
+    let blurred = gdk_pixbuf::Pixbuf::from_bytes(
+        &glib::Bytes::from_owned(cur),
+        gdk_pixbuf::Colorspace::Rgb,
+        pixbuf.has_alpha(),
+        8,
+        w as i32,
+        h as i32,
+        (w * ch) as i32,
+    );
+    Some(gdk::Texture::for_pixbuf(&blurred))
+}
+
 mod imp {
 
     use super::*;
@@ -259,10 +448,26 @@ mod imp {
     #[derive(Debug, Default, CompositeTemplate)]
     #[template(resource = "/com/gitee/gmg137/NeteaseCloudMusicGtk4/gtk/songlist-page.ui")]
     pub struct SonglistPage {
-        #[template_child(id = "cover_image")]
-        pub cover_image: TemplateChild<Image>,
+        #[template_child(id = "ambient_box")]
+        pub ambient_box: TemplateChild<Overlay>,
+        #[template_child(id = "ambient_picture")]
+        pub ambient_picture: TemplateChild<Picture>,
+        #[template_child(id = "custom_bg_box")]
+        pub custom_bg_box: TemplateChild<Overlay>,
+        #[template_child(id = "custom_bg_picture")]
+        pub custom_bg_picture: TemplateChild<Picture>,
+        #[template_child(id = "cover_stack")]
+        pub cover_stack: TemplateChild<Stack>,
+        #[template_child(id = "cover_picture")]
+        pub cover_picture: TemplateChild<Picture>,
+        #[template_child(id = "play_count_pill")]
+        pub play_count_pill: TemplateChild<Box>,
+        #[template_child(id = "play_count_label")]
+        pub play_count_label: TemplateChild<Label>,
         #[template_child(id = "title_label")]
         pub title_label: TemplateChild<Label>,
+        #[template_child(id = "author_label")]
+        pub author_label: TemplateChild<Label>,
         #[template_child(id = "time_label")]
         pub time_label: TemplateChild<Label>,
         #[template_child(id = "num_label")]
@@ -291,6 +496,7 @@ mod imp {
         pub base_num_text: RefCell<String>,
 
         pub sender: OnceCell<Sender<Action>>,
+        pub settings: OnceCell<Settings>,
 
         pub subscribed: Cell<bool>,
         like: Cell<bool>,
@@ -364,17 +570,14 @@ mod imp {
 
         #[template_callback]
         fn sort_button_clicked_cb(&self) {
-            // 翻转排序状态：false=最新优先，true=最早优先
             let asc = !self.radio_asc.get();
             self.radio_asc.set(asc);
             let btn = self.sort_button.get();
-            // 更新按钮提示，使其始终描述“下一次点击”的行为
             if asc {
                 btn.set_tooltip_text(Some(&gettext("Switch to newest first")));
             } else {
                 btn.set_tooltip_text(Some(&gettext("Switch to oldest first")));
             }
-            // active 状态经由 constructed() 中的绑定驱动排序图标切换
             btn.set_active(asc);
             self.obj().render_radio();
         }
@@ -413,24 +616,47 @@ mod imp {
     impl ObjectImpl for SonglistPage {
         fn constructed(&self) {
             self.parent_constructed();
+            ensure_songlist_css();
             let obj = self.obj();
             self.songs_list.set_property("play-from-list", true);
+
+            let settings = Settings::new(crate::APP_ID);
+            settings.connect_changed(
+                Some("custom-bg-path"),
+                clone!(
+                    #[weak(rename_to = page)]
+                    obj,
+                    move |_, _| {
+                        page.refresh_background();
+                    }
+                ),
+            );
+            settings.connect_changed(
+                Some("custom-bg-opacity"),
+                clone!(
+                    #[weak(rename_to = page)]
+                    obj,
+                    move |_, _| {
+                        page.refresh_background();
+                    }
+                ),
+            );
+            let _ = self.settings.set(settings);
+            obj.refresh_background();
 
             obj.bind_property("like", &self.like_button.get(), "icon_name")
                 .transform_to(|_, v: bool| {
                     Some(
                         (if v {
-                            "starred-symbolic"
+                            "heart-filled-symbolic"
                         } else {
-                            "non-starred-symbolic"
+                            "heart-outline-symbolic"
                         })
                         .to_string(),
                     )
                 })
                 .build();
 
-            // 根据按钮 active 状态自动切换升/降序图标：
-            // active => 最早优先（升序图标），inactive => 最新优先（降序图标）
             self.sort_button
                 .get()
                 .bind_property("active", &self.sort_button.get(), "icon_name")
@@ -446,9 +672,6 @@ mod imp {
                 })
                 .sync_create()
                 .build();
-
-            // 加载状态由 set_property("loading") 直接驱动 Spinner 的旋转显示，
-            // 不依赖属性绑定，避免手动 set_property 未触发 notify 导致动画不刷新。
         }
 
         fn properties() -> &'static [ParamSpec] {
@@ -464,8 +687,14 @@ mod imp {
         fn set_property(&self, _id: usize, value: &Value, pspec: &ParamSpec) {
             match pspec.name() {
                 "like" => {
-                    let like = value.get().expect("The value needs to be of type `bool`.");
+                    let like: bool = value.get().expect("The value needs to be of type `bool`.");
                     self.like.replace(like);
+                    let btn = self.like_button.get();
+                    if like {
+                        btn.add_css_class("liked");
+                    } else {
+                        btn.remove_css_class("liked");
+                    }
                 }
                 "loading" => {
                     let loading = value.get().expect("The value needs to be of type `bool`.");
@@ -486,4 +715,18 @@ mod imp {
     }
     impl WidgetImpl for SonglistPage {}
     impl BoxImpl for SonglistPage {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_play_count;
+
+    #[test]
+    fn test_format_play_count() {
+        assert_eq!(format_play_count(999), "999");
+        assert_eq!(format_play_count(9_999), "9999");
+        assert_eq!(format_play_count(32_162), "3.2万");
+        assert_eq!(format_play_count(125_000), "12万");
+        assert_eq!(format_play_count(150_000_000), "1.5亿");
+    }
 }

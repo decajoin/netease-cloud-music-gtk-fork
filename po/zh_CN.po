@@ -726,5 +726,61 @@ msgstr "不喜欢并跳过"
 msgid "Skipped [{name}]"
 msgstr "已跳过 [{name}]，减少此类推荐"
 
+#: data/gtk/songlist-view.ui
+msgid "Title"
+msgstr "标题"
+
+#: data/gtk/songlist-view.ui
+msgid "Duration"
+msgstr "时长"
+
+#: data/gtk/songlist-page.ui data/gtk/search-song-page.ui
+msgid "Play All"
+msgstr "播放全部"
+
+#: src/gui/songlist_row.rs
+msgid "No source"
+msgstr "无音源"
+
+#: src/gui/songlist_page.rs
+msgid "Created {date}"
+msgstr "{date} 创建"
+
+#: data/gtk/preferences.ui
+msgid "Appearance"
+msgstr "外观"
+
+#: data/gtk/preferences.ui
+msgid "Playlist background image"
+msgstr "歌单背景图片"
+
+#: data/gtk/preferences.ui src/gui/preferences.rs
+msgid "Default cover ambient glow"
+msgstr "默认封面氛围渐变"
+
+#: data/gtk/preferences.ui
+msgid "Choose..."
+msgstr "选择图片..."
+
+#: data/gtk/preferences.ui
+msgid "Reset to default"
+msgstr "恢复默认"
+
+#: data/gtk/preferences.ui
+msgid "Background visibility"
+msgstr "背景可见度"
+
+#: data/gtk/preferences.ui
+msgid "Opacity of the custom background image"
+msgstr "自定义歌单背景图片的显示透明度"
+
+#: src/gui/preferences.rs
+msgid "Images"
+msgstr "图片文件"
+
+#: src/gui/preferences.rs
+msgid "Choose background image"
+msgstr "选择歌单背景图片"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

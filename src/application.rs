@@ -1502,21 +1502,43 @@ impl NeteaseCloudMusicGtk4Application {
             }
             Action::ToMyPageHeartbeat => {
                 let title = gettext("Favorite Songs");
-                let page = window.init_search_song_page(&title, SearchType::Heartbeat);
+                let placeholder = SongList {
+                    id: 0,
+                    name: title.clone(),
+                    cover_img_url: String::new(),
+                    author: String::new(),
+                    special_type: 5,
+                };
+                let page = window.init_songlist_page(&placeholder, false);
                 window.page_new(&page, &title, "ToMyPageHeartbeat");
                 let page = page.downgrade();
 
                 let sender = imp.sender.clone();
                 MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
                     let uid = window.get_uid();
-                    match ncmapi.client.user_song_list(uid, 0, 1).await {
+                    match ncmapi.client.user_song_list(uid, 0, 20).await {
                         Ok(sls) => {
                             debug!("获取心动歌单：{:?}", sls);
-                            if !sls.is_empty() {
-                                match ncmapi.client.song_list_detail(sls[0].id).await {
+                            let fav = sls
+                                .iter()
+                                .find(|sl| sl.special_type == 5)
+                                .or_else(|| sls.first())
+                                .cloned();
+                            if let Some(songlist) = fav {
+                                if let Some(page) = page.upgrade() {
+                                    page.init_songlist_info(&songlist, false, window.is_logined());
+                                }
+                                let dynamic_fut =
+                                    ncmapi.client.songlist_detail_dynamic(songlist.id);
+                                match ncmapi.client.song_list_detail(songlist.id).await {
                                     Ok(detail) => {
+                                        let dy = dynamic_fut.await.unwrap_or_else(|err| {
+                                            error!("{:?}", err);
+                                            PlayListDetailDynamic::default()
+                                        });
+                                        let detail = SongListDetail::PlayList(detail, dy);
                                         if let Some(page) = page.upgrade() {
-                                            window.update_search_song_page(page, detail.songs);
+                                            window.update_songlist_page(page, &detail);
                                         }
                                     }
                                     Err(err) => {
@@ -1532,6 +1554,8 @@ impl NeteaseCloudMusicGtk4Application {
                                             .unwrap();
                                     }
                                 }
+                            } else if let Some(p) = page.upgrade() {
+                                p.set_property("loading", false);
                             }
                         }
                         Err(err) => {
@@ -1625,7 +1649,9 @@ impl NeteaseCloudMusicGtk4Application {
                         .await;
                     if let Some(page) = page.upgrade() {
                         if let Some(SearchResult::SongLists(sls)) = res {
-                            page.update_songlist(&sls[1..]);
+                            let rest: Vec<_> =
+                                sls.into_iter().filter(|sl| sl.special_type != 5).collect();
+                            page.update_songlist(&rest);
                         }
                     }
                 });

@@ -13,7 +13,7 @@ use once_cell::sync::{Lazy, OnceCell};
 
 use crate::{
     application::Action,
-    gui::songlist_view::SongListView,
+    gui::songlist_view::{SongListView, ensure_songlist_css},
     model::{SearchResult, SearchType},
     utils::*,
 };
@@ -251,6 +251,7 @@ mod imp {
     impl ObjectImpl for SearchSongPage {
         fn constructed(&self) {
             self.parent_constructed();
+            ensure_songlist_css();
             let obj = self.obj();
 
             // 加载状态由 set_property("loading") 直接驱动 Spinner 的旋转显示，

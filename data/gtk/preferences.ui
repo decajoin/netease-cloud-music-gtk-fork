@@ -135,6 +135,62 @@
                         </child>
                     </object>
                 </child>
+                <child>
+                    <object class="AdwPreferencesGroup">
+                        <property name="title" translatable="yes">Appearance</property>
+                        <child>
+                            <object class="AdwActionRow" id="custom_bg_row">
+                                <property name="title" translatable="yes">Playlist background image</property>
+                                <property name="subtitle" translatable="yes">Default cover ambient glow</property>
+                                <child>
+                                    <object class="GtkBox">
+                                        <property name="orientation">horizontal</property>
+                                        <property name="spacing">6</property>
+                                        <property name="valign">center</property>
+                                        <child>
+                                            <object class="GtkButton" id="choose_bg_button">
+                                                <property name="label" translatable="yes">Choose...</property>
+                                                <signal name="clicked" handler="choose_bg_clicked_cb" swapped="true" />
+                                            </object>
+                                        </child>
+                                        <child>
+                                            <object class="GtkButton" id="clear_bg_button">
+                                                <property name="icon-name">edit-clear-symbolic</property>
+                                                <property name="tooltip-text" translatable="yes">Reset to default</property>
+                                                <property name="visible">False</property>
+                                                <signal name="clicked" handler="clear_bg_clicked_cb" swapped="true" />
+                                                <style>
+                                                    <class name="flat" />
+                                                </style>
+                                            </object>
+                                        </child>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
+                        <child>
+                            <object class="AdwActionRow">
+                                <property name="title" translatable="yes">Background visibility</property>
+                                <property name="subtitle" translatable="yes">Opacity of the custom background image</property>
+                                <child>
+                                    <object class="GtkScale" id="bg_opacity_scale">
+                                        <property name="valign">center</property>
+                                        <property name="width-request">150</property>
+                                        <property name="draw-value">False</property>
+                                        <property name="adjustment">
+                                            <object class="GtkAdjustment" id="bg_opacity_adjustment">
+                                                <property name="lower">0.15</property>
+                                                <property name="upper">0.85</property>
+                                                <property name="step-increment">0.05</property>
+                                                <property name="value">0.42</property>
+                                            </object>
+                                        </property>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
+                    </object>
+                </child>
             </object>
         </child>
     </template>
