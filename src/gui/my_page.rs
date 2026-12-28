@@ -5,16 +5,19 @@
 //
 
 use async_channel::Sender;
-use gtk::{glib, prelude::*, subclass::prelude::*, CompositeTemplate};
+use gtk::{CompositeTemplate, glib, prelude::*, subclass::prelude::*};
 use ncm_api::SongList;
 use once_cell::sync::OnceCell;
 
-use crate::{application::Action, gui::SongListGridItem};
+use crate::{
+    application::Action,
+    gui::{SongListGridItem, songlist_view::ensure_songlist_css},
+};
 
 glib::wrapper! {
     pub struct MyPage(ObjectSubclass<imp::MyPage>)
         @extends gtk::Widget, gtk::Box,
-        @implements gtk::Accessible, gtk::Buildable,gtk::ConstraintTarget, gtk::Orientable;
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
 }
 
 impl MyPage {
@@ -48,6 +51,14 @@ impl MyPage {
             }
         });
     }
+
+    fn refresh_day_label(&self) {
+        if let Ok(datetime) = glib::DateTime::now_local() {
+            self.imp()
+                .daily_rec_day_label
+                .set_label(&format!("{:02}", datetime.day_of_month()));
+        }
+    }
 }
 
 impl Default for MyPage {
@@ -66,7 +77,7 @@ mod imp {
         #[template_child]
         pub rec_grid: TemplateChild<gtk::FlowBox>,
         #[template_child]
-        pub daily_rec_avatar: TemplateChild<adw::Avatar>,
+        pub daily_rec_day_label: TemplateChild<gtk::Label>,
 
         pub sender: OnceCell<Sender<Action>>,
     }
@@ -91,14 +102,7 @@ mod imp {
     impl MyPage {
         #[template_callback]
         fn daily_rec_cb(&self) {
-            if let Ok(datetime) = glib::DateTime::now_local() {
-                self.daily_rec_avatar.set_show_initials(true);
-                self.daily_rec_avatar.set_text(Some(&format!(
-                    "{} {}",
-                    datetime.day_of_month() / 10,
-                    datetime.day_of_month() % 10
-                )));
-            }
+            self.obj().refresh_day_label();
             let sender = self.sender.get().unwrap();
             sender.send_blocking(Action::ToMyPageDailyRec).unwrap();
         }
@@ -149,14 +153,8 @@ mod imp {
     impl ObjectImpl for MyPage {
         fn constructed(&self) {
             self.parent_constructed();
-            if let Ok(datetime) = glib::DateTime::now_local() {
-                self.daily_rec_avatar.set_show_initials(true);
-                self.daily_rec_avatar.set_text(Some(&format!(
-                    "{} {}",
-                    datetime.day_of_month() / 10,
-                    datetime.day_of_month() % 10
-                )));
-            }
+            ensure_songlist_css();
+            self.obj().refresh_day_label();
         }
     }
     impl WidgetImpl for MyPage {}

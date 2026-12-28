@@ -814,5 +814,37 @@ msgstr "暂无听歌排行记录"
 msgid "{count} plays"
 msgstr "{count} 次"
 
+#: data/gtk/my-page.ui
+msgid "Updated daily at 6:00"
+msgstr "每日 6:00 更新"
+
+#: data/gtk/my-page.ui
+msgid "Endless personal radio"
+msgstr "随心漫游电台"
+
+#: data/gtk/my-page.ui
+msgid "Liked tracks collection"
+msgstr "我喜欢的音乐"
+
+#: data/gtk/my-page.ui
+msgid "Weekly & all-time charts"
+msgstr "本周与历史总榜"
+
+#: data/gtk/my-page.ui
+msgid "Created & saved playlists"
+msgstr "创建与收藏歌单"
+
+#: data/gtk/my-page.ui
+msgid "Saved albums library"
+msgstr "已收藏的专辑"
+
+#: data/gtk/my-page.ui
+msgid "Personal cloud drive"
+msgstr "私人云端曲库"
+
+#: data/gtk/my-page.ui
+msgid "Subscribed podcasts"
+msgstr "订阅的播客电台"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

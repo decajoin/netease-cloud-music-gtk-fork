@@ -316,3 +316,88 @@ togglebutton.record-segment-btn:checked {
     color: #e5484d;
     font-weight: 600;
 }
+
+/* My Page 4x2 Bento Entry Cards */
+button.my-entry-card {
+    background-color: alpha(@theme_fg_color, 0.05);
+    border: 1px solid alpha(@theme_fg_color, 0.06);
+    border-radius: 12px;
+    padding: 12px 14px;
+    box-shadow: none;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+button.my-entry-card:hover {
+    background-color: alpha(@theme_fg_color, 0.095);
+    border-color: alpha(@theme_fg_color, 0.12);
+}
+
+button.my-entry-card:active {
+    background-color: alpha(@theme_fg_color, 0.13);
+}
+
+.my-entry-icon-box {
+    min-width: 42px;
+    min-height: 42px;
+    border-radius: 10px;
+}
+
+.my-entry-day-label {
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.my-entry-title {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.my-entry-subtitle {
+    font-size: 11.5px;
+    opacity: 0.56;
+}
+
+.my-accent-daily {
+    background-color: alpha(#f97316, 0.16);
+    color: #f97316;
+}
+
+.my-accent-fm {
+    background-color: alpha(#ec4899, 0.16);
+    color: #ec4899;
+}
+
+.my-accent-like {
+    background-color: alpha(#e5484d, 0.16);
+    color: #e5484d;
+}
+
+.my-accent-rank {
+    background-color: alpha(#eab308, 0.16);
+    color: #eab308;
+}
+
+.my-accent-playlist {
+    background-color: alpha(#6366f1, 0.16);
+    color: #818cf8;
+}
+
+.my-accent-album {
+    background-color: alpha(#10b981, 0.16);
+    color: #34d399;
+}
+
+.my-accent-cloud {
+    background-color: alpha(#0ea5e9, 0.16);
+    color: #38bdf8;
+}
+
+.my-accent-radio {
+    background-color: alpha(#a855f7, 0.16);
+    color: #c084fc;
+}
+
+.my-section-title {
+    font-size: 16px;
+    font-weight: 700;
+}

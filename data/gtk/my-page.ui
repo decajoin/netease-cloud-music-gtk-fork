@@ -3,297 +3,620 @@
     <requires lib="gtk" version="4.0" />
     <template class="MyPage" parent="GtkBox">
         <property name="valign">fill</property>
-        <property name="halign">center</property>
+        <property name="halign">fill</property>
+        <property name="hexpand">true</property>
+        <property name="vexpand">true</property>
         <property name="orientation">vertical</property>
-        <property name="spacing">30</property>
         <child>
-            <object class="AdwClamp">
-                <property name="halign">fill</property>
+            <object class="GtkScrolledWindow">
                 <property name="hexpand">true</property>
-                <property name="margin-top">30</property>
-                <property name="maximum-size">1060</property>
-                <property name="tightening-threshold">760</property>
+                <property name="vexpand">true</property>
+                <property name="hscrollbar-policy">never</property>
                 <child>
-                    <object class="GtkBox">
-                        <property name="halign">center</property>
-                        <property name="valign">start</property>
-                        <property name="orientation">horizontal</property>
-                        <property name="spacing">22</property>
+                    <object class="GtkViewport">
+                        <property name="scroll-to-focus">true</property>
                         <child>
-                            <object class="GtkBox">
-                                <property name="orientation">vertical</property>
-                                <property name="visible">true</property>
+                            <object class="AdwClamp">
+                                <property name="halign">fill</property>
+                                <property name="hexpand">true</property>
+                                <property name="vexpand">true</property>
+                                <property name="margin-top">24</property>
+                                <property name="margin-bottom">24</property>
+                                <property name="margin-start">20</property>
+                                <property name="margin-end">20</property>
+                                <property name="maximum-size">1040</property>
+                                <property name="tightening-threshold">760</property>
                                 <child>
-                                    <object class="AdwAvatar" id="daily_rec_avatar">
-                                        <property name="icon-name">x-office-calendar-symbolic</property>
-                                        <property name="size">88</property>
+                                    <object class="GtkBox">
+                                        <property name="orientation">vertical</property>
+                                        <property name="spacing">26</property>
+                                        <property name="hexpand">true</property>
+                                        <!-- 4x2 Bento Quick-Access Cards -->
                                         <child>
-                                            <object class="GtkGestureClick">
-                                                <signal name="pressed" handler="daily_rec_cb" swapped="true" />
-                                            </object>
-                                        </child>
-                                    </object>
-                                </child>
-                                <child>
-                                    <object class="GtkLabel">
-                                        <property name="halign">center</property>
-                                        <property name="valign">center</property>
-                                        <property name="margin-top">6</property>
-                                        <property name="label" translatable="yes">Daily Recommendation</property>
-                                        <attributes>
-                                            <attribute name="size" value="15000" />
-                                        </attributes>
-                                    </object>
-                                </child>
-                            </object>
-                        </child>
-                        <child>
-                            <object class="GtkBox">
-                                <property name="orientation">vertical</property>
-                                <child>
-                                    <object class="AdwAvatar">
-                                        <property name="icon-name">personal-fm-symbolic</property>
-                                        <property name="size">88</property>
-                                        <child>
-                                            <object class="GtkGestureClick">
-                                                <signal name="pressed" handler="personal_fm_cb" swapped="true" />
-                                            </object>
-                                        </child>
-                                    </object>
-                                </child>
-                                <child>
-                                    <object class="GtkLabel">
-                                        <property name="halign">center</property>
-                                        <property name="valign">center</property>
-                                        <property name="margin-top">6</property>
-                                        <property name="label" translatable="yes">Personal FM</property>
-                                        <attributes>
-                                            <attribute name="size" value="15000" />
-                                        </attributes>
-                                    </object>
-                                </child>
-                            </object>
-                        </child>
-                        <child>
-                            <object class="GtkBox">
-                                <property name="orientation">vertical</property>
-                                <child>
-                                    <object class="AdwAvatar">
-                                        <property name="icon-name">emote-love-symbolic</property>
-                                        <property name="size">88</property>
-                                        <child>
-                                            <object class="GtkGestureClick">
-                                                <signal name="pressed" handler="heartbeat_cb" swapped="true" />
-                                            </object>
-                                        </child>
-                                    </object>
-                                </child>
-                                <child>
-                                    <object class="GtkLabel">
-                                        <property name="halign">center</property>
-                                        <property name="valign">center</property>
-                                        <property name="margin-top">6</property>
-                                        <property name="label" translatable="yes">Favorite Songs</property>
-                                        <attributes>
-                                            <attribute name="size" value="15000" />
-                                        </attributes>
-                                    </object>
-                                </child>
-                            </object>
-                        </child>
-                        <child>
-                            <object class="GtkBox">
-                                <property name="orientation">vertical</property>
-                                <child>
-                                    <object class="AdwAvatar">
-                                        <property name="icon-name">play-record-symbolic</property>
-                                        <property name="size">88</property>
-                                        <child>
-                                            <object class="GtkGestureClick">
-                                                <signal name="pressed" handler="play_record_cb" swapped="true" />
-                                            </object>
-                                        </child>
-                                    </object>
-                                </child>
-                                <child>
-                                    <object class="GtkLabel">
-                                        <property name="halign">center</property>
-                                        <property name="valign">center</property>
-                                        <property name="margin-top">6</property>
-                                        <property name="label" translatable="yes">Listening Ranking</property>
-                                        <attributes>
-                                            <attribute name="size" value="15000" />
-                                        </attributes>
-                                    </object>
-                                </child>
-                            </object>
-                        </child>
-                        <child>
-                            <object class="GtkBox">
-                                <property name="orientation">vertical</property>
-                                <child>
-                                    <object class="AdwAvatar">
-                                        <property name="icon-name">audio-headphones-symbolic</property>
-                                        <property name="size">88</property>
-                                        <child>
-                                            <object class="GtkGestureClick">
-                                                <signal name="pressed" handler="radio_cb" swapped="true" />
-                                            </object>
-                                        </child>
-                                    </object>
-                                </child>
-                                <child>
-                                    <object class="GtkLabel">
-                                        <property name="halign">center</property>
-                                        <property name="valign">center</property>
-                                        <property name="margin-top">6</property>
-                                        <property name="label" translatable="yes">My Radio</property>
-                                        <attributes>
-                                            <attribute name="size" value="15000" />
-                                        </attributes>
-                                    </object>
-                                </child>
-                            </object>
-                        </child>
-                        <child>
-                            <object class="GtkBox">
-                                <property name="orientation">vertical</property>
-                                <child>
-                                    <object class="AdwAvatar">
-                                        <property name="icon-name">weather-overcast-symbolic</property>
-                                        <property name="size">88</property>
-                                        <child>
-                                            <object class="GtkGestureClick">
-                                                <signal name="pressed" handler="cloud_disk_cb" swapped="true" />
-                                            </object>
-                                        </child>
-                                    </object>
-                                </child>
-                                <child>
-                                    <object class="GtkLabel">
-                                        <property name="halign">center</property>
-                                        <property name="valign">center</property>
-                                        <property name="margin-top">6</property>
-                                        <property name="label" translatable="yes">Cloud Music</property>
-                                        <attributes>
-                                            <attribute name="size" value="15000" />
-                                        </attributes>
-                                    </object>
-                                </child>
-                            </object>
-                        </child>
-                        <child>
-                            <object class="GtkBox">
-                                <property name="orientation">vertical</property>
-                                <child>
-                                    <object class="AdwAvatar">
-                                        <property name="icon-name">media-optical-bd-symbolic</property>
-                                        <property name="size">88</property>
-                                        <child>
-                                            <object class="GtkGestureClick">
-                                                <signal name="pressed" handler="collection_album_cb" swapped="true" />
-                                            </object>
-                                        </child>
-                                    </object>
-                                </child>
-                                <child>
-                                    <object class="GtkLabel">
-                                        <property name="halign">center</property>
-                                        <property name="valign">center</property>
-                                        <property name="margin-top">6</property>
-                                        <property name="label" translatable="yes">Favorite Album</property>
-                                        <attributes>
-                                            <attribute name="size" value="15000" />
-                                        </attributes>
-                                    </object>
-                                </child>
-                            </object>
-                        </child>
-                        <child>
-                            <object class="GtkBox">
-                                <property name="orientation">vertical</property>
-                                <child>
-                                    <object class="AdwAvatar">
-                                        <property name="icon-name">non-starred-symbolic</property>
-                                        <property name="size">88</property>
-                                        <child>
-                                            <object class="GtkGestureClick">
-                                                <signal name="pressed" handler="collection_songlist_cb" swapped="true" />
-                                            </object>
-                                        </child>
-                                    </object>
-                                </child>
-                                <child>
-                                    <object class="GtkLabel">
-                                        <property name="halign">center</property>
-                                        <property name="valign">center</property>
-                                        <property name="margin-top">6</property>
-                                        <property name="label" translatable="yes">Favorite Song List</property>
-                                        <attributes>
-                                            <attribute name="size" value="15000" />
-                                        </attributes>
-                                    </object>
-                                </child>
-                            </object>
-                        </child>
-                    </object>
-                </child>
-            </object>
-        </child>
-        <child>
-            <object class="GtkBox">
-                <property name="halign">fill</property>
-                <property name="valign">fill</property>
-                <property name="orientation">vertical</property>
-                <property name="spacing">12</property>
-                <property name="hexpand">true</property>
-                <child>
-                    <object class="GtkBox">
-                        <property name="halign">fill</property>
-                        <property name="valign">fill</property>
-                        <property name="orientation">horizontal</property>
-                        <child>
-                            <object class="GtkImage">
-                                <property name="halign">start</property>
-                                <property name="valign">center</property>
-                                <property name="icon-name">media-optical-cd-audio-symbolic</property>
-                            </object>
-                        </child>
-                        <child>
-                            <object class="GtkLabel">
-                                <property name="halign">start</property>
-                                <property name="valign">center</property>
-                                <property name="margin-start">9</property>
-                                <property name="label" translatable="yes">Recommended Song List</property>
-                                <attributes>
-                                    <attribute name="size" value="15000" />
-                                </attributes>
-                            </object>
-                        </child>
-                    </object>
-                </child>
-                <child>
-                    <object class="GtkBox">
-                        <property name="orientation">vertical</property>
-                        <child>
-                            <object class="GtkSeparator">
-                                <property name="valign">start</property>
-                                <property name="sensitive">False</property>
-                                <property name="can_focus">False</property>
-                            </object>
-                        </child>
-                        <child>
-                            <object class="GtkScrolledWindow">
-                                <child>
-                                    <object class="GtkViewport">
-                                        <child>
-                                            <object class="AdwClamp">
-                                                <property name="vexpand">true</property>
+                                            <object class="GtkGrid">
                                                 <property name="hexpand">true</property>
-                                                <property name="maximum-size">1000</property>
-                                                <property name="margin-top">20</property>
-                                                <property name="margin-bottom">20</property>
-                                                <property name="tightening-threshold">730</property>
+                                                <property name="column-homogeneous">true</property>
+                                                <property name="row-homogeneous">true</property>
+                                                <property name="column-spacing">12</property>
+                                                <property name="row-spacing">12</property>
+                                                <!-- Row 0, Col 0: Daily Recommendation -->
+                                                <child>
+                                                    <object class="GtkButton">
+                                                        <signal name="clicked" handler="daily_rec_cb" swapped="true" />
+                                                        <style>
+                                                            <class name="my-entry-card" />
+                                                        </style>
+                                                        <child>
+                                                            <object class="GtkBox">
+                                                                <property name="orientation">horizontal</property>
+                                                                <property name="spacing">12</property>
+                                                                <property name="valign">center</property>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="halign">center</property>
+                                                                        <property name="valign">center</property>
+                                                                        <style>
+                                                                            <class name="my-entry-icon-box" />
+                                                                            <class name="my-accent-daily" />
+                                                                        </style>
+                                                                        <child>
+                                                                            <object class="GtkLabel" id="daily_rec_day_label">
+                                                                                <property name="label">01</property>
+                                                                                <property name="halign">center</property>
+                                                                                <property name="valign">center</property>
+                                                                                <property name="hexpand">true</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-day-label" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="orientation">vertical</property>
+                                                                        <property name="valign">center</property>
+                                                                        <property name="spacing">2</property>
+                                                                        <property name="hexpand">true</property>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Daily Recommendation</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-title" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Updated daily at 6:00</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-subtitle" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
+                                                        <layout>
+                                                            <property name="column">0</property>
+                                                            <property name="row">0</property>
+                                                        </layout>
+                                                    </object>
+                                                </child>
+                                                <!-- Row 0, Col 1: Personal FM -->
+                                                <child>
+                                                    <object class="GtkButton">
+                                                        <signal name="clicked" handler="personal_fm_cb" swapped="true" />
+                                                        <style>
+                                                            <class name="my-entry-card" />
+                                                        </style>
+                                                        <child>
+                                                            <object class="GtkBox">
+                                                                <property name="orientation">horizontal</property>
+                                                                <property name="spacing">12</property>
+                                                                <property name="valign">center</property>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="halign">center</property>
+                                                                        <property name="valign">center</property>
+                                                                        <style>
+                                                                            <class name="my-entry-icon-box" />
+                                                                            <class name="my-accent-fm" />
+                                                                        </style>
+                                                                        <child>
+                                                                            <object class="GtkImage">
+                                                                                <property name="icon-name">personal-fm-symbolic</property>
+                                                                                <property name="pixel-size">20</property>
+                                                                                <property name="halign">center</property>
+                                                                                <property name="valign">center</property>
+                                                                                <property name="hexpand">true</property>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="orientation">vertical</property>
+                                                                        <property name="valign">center</property>
+                                                                        <property name="spacing">2</property>
+                                                                        <property name="hexpand">true</property>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Personal FM</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-title" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Endless personal radio</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-subtitle" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
+                                                        <layout>
+                                                            <property name="column">1</property>
+                                                            <property name="row">0</property>
+                                                        </layout>
+                                                    </object>
+                                                </child>
+                                                <!-- Row 0, Col 2: Favorite Songs -->
+                                                <child>
+                                                    <object class="GtkButton">
+                                                        <signal name="clicked" handler="heartbeat_cb" swapped="true" />
+                                                        <style>
+                                                            <class name="my-entry-card" />
+                                                        </style>
+                                                        <child>
+                                                            <object class="GtkBox">
+                                                                <property name="orientation">horizontal</property>
+                                                                <property name="spacing">12</property>
+                                                                <property name="valign">center</property>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="halign">center</property>
+                                                                        <property name="valign">center</property>
+                                                                        <style>
+                                                                            <class name="my-entry-icon-box" />
+                                                                            <class name="my-accent-like" />
+                                                                        </style>
+                                                                        <child>
+                                                                            <object class="GtkImage">
+                                                                                <property name="icon-name">heart-filled-symbolic</property>
+                                                                                <property name="pixel-size">20</property>
+                                                                                <property name="halign">center</property>
+                                                                                <property name="valign">center</property>
+                                                                                <property name="hexpand">true</property>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="orientation">vertical</property>
+                                                                        <property name="valign">center</property>
+                                                                        <property name="spacing">2</property>
+                                                                        <property name="hexpand">true</property>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Favorite Songs</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-title" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Liked tracks collection</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-subtitle" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
+                                                        <layout>
+                                                            <property name="column">2</property>
+                                                            <property name="row">0</property>
+                                                        </layout>
+                                                    </object>
+                                                </child>
+                                                <!-- Row 0, Col 3: Listening Ranking -->
+                                                <child>
+                                                    <object class="GtkButton">
+                                                        <signal name="clicked" handler="play_record_cb" swapped="true" />
+                                                        <style>
+                                                            <class name="my-entry-card" />
+                                                        </style>
+                                                        <child>
+                                                            <object class="GtkBox">
+                                                                <property name="orientation">horizontal</property>
+                                                                <property name="spacing">12</property>
+                                                                <property name="valign">center</property>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="halign">center</property>
+                                                                        <property name="valign">center</property>
+                                                                        <style>
+                                                                            <class name="my-entry-icon-box" />
+                                                                            <class name="my-accent-rank" />
+                                                                        </style>
+                                                                        <child>
+                                                                            <object class="GtkImage">
+                                                                                <property name="icon-name">play-record-symbolic</property>
+                                                                                <property name="pixel-size">20</property>
+                                                                                <property name="halign">center</property>
+                                                                                <property name="valign">center</property>
+                                                                                <property name="hexpand">true</property>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="orientation">vertical</property>
+                                                                        <property name="valign">center</property>
+                                                                        <property name="spacing">2</property>
+                                                                        <property name="hexpand">true</property>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Listening Ranking</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-title" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Weekly &amp; all-time charts</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-subtitle" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
+                                                        <layout>
+                                                            <property name="column">3</property>
+                                                            <property name="row">0</property>
+                                                        </layout>
+                                                    </object>
+                                                </child>
+                                                <!-- Row 1, Col 0: Favorite Song List -->
+                                                <child>
+                                                    <object class="GtkButton">
+                                                        <signal name="clicked" handler="collection_songlist_cb" swapped="true" />
+                                                        <style>
+                                                            <class name="my-entry-card" />
+                                                        </style>
+                                                        <child>
+                                                            <object class="GtkBox">
+                                                                <property name="orientation">horizontal</property>
+                                                                <property name="spacing">12</property>
+                                                                <property name="valign">center</property>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="halign">center</property>
+                                                                        <property name="valign">center</property>
+                                                                        <style>
+                                                                            <class name="my-entry-icon-box" />
+                                                                            <class name="my-accent-playlist" />
+                                                                        </style>
+                                                                        <child>
+                                                                            <object class="GtkImage">
+                                                                                <property name="icon-name">starred-symbolic</property>
+                                                                                <property name="pixel-size">20</property>
+                                                                                <property name="halign">center</property>
+                                                                                <property name="valign">center</property>
+                                                                                <property name="hexpand">true</property>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="orientation">vertical</property>
+                                                                        <property name="valign">center</property>
+                                                                        <property name="spacing">2</property>
+                                                                        <property name="hexpand">true</property>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Favorite Song List</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-title" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Created &amp; saved playlists</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-subtitle" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
+                                                        <layout>
+                                                            <property name="column">0</property>
+                                                            <property name="row">1</property>
+                                                        </layout>
+                                                    </object>
+                                                </child>
+                                                <!-- Row 1, Col 1: Favorite Album -->
+                                                <child>
+                                                    <object class="GtkButton">
+                                                        <signal name="clicked" handler="collection_album_cb" swapped="true" />
+                                                        <style>
+                                                            <class name="my-entry-card" />
+                                                        </style>
+                                                        <child>
+                                                            <object class="GtkBox">
+                                                                <property name="orientation">horizontal</property>
+                                                                <property name="spacing">12</property>
+                                                                <property name="valign">center</property>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="halign">center</property>
+                                                                        <property name="valign">center</property>
+                                                                        <style>
+                                                                            <class name="my-entry-icon-box" />
+                                                                            <class name="my-accent-album" />
+                                                                        </style>
+                                                                        <child>
+                                                                            <object class="GtkImage">
+                                                                                <property name="icon-name">media-optical-cd-audio-symbolic</property>
+                                                                                <property name="pixel-size">20</property>
+                                                                                <property name="halign">center</property>
+                                                                                <property name="valign">center</property>
+                                                                                <property name="hexpand">true</property>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="orientation">vertical</property>
+                                                                        <property name="valign">center</property>
+                                                                        <property name="spacing">2</property>
+                                                                        <property name="hexpand">true</property>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Favorite Album</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-title" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Saved albums library</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-subtitle" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
+                                                        <layout>
+                                                            <property name="column">1</property>
+                                                            <property name="row">1</property>
+                                                        </layout>
+                                                    </object>
+                                                </child>
+                                                <!-- Row 1, Col 2: Cloud Music -->
+                                                <child>
+                                                    <object class="GtkButton">
+                                                        <signal name="clicked" handler="cloud_disk_cb" swapped="true" />
+                                                        <style>
+                                                            <class name="my-entry-card" />
+                                                        </style>
+                                                        <child>
+                                                            <object class="GtkBox">
+                                                                <property name="orientation">horizontal</property>
+                                                                <property name="spacing">12</property>
+                                                                <property name="valign">center</property>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="halign">center</property>
+                                                                        <property name="valign">center</property>
+                                                                        <style>
+                                                                            <class name="my-entry-icon-box" />
+                                                                            <class name="my-accent-cloud" />
+                                                                        </style>
+                                                                        <child>
+                                                                            <object class="GtkImage">
+                                                                                <property name="icon-name">weather-overcast-symbolic</property>
+                                                                                <property name="pixel-size">20</property>
+                                                                                <property name="halign">center</property>
+                                                                                <property name="valign">center</property>
+                                                                                <property name="hexpand">true</property>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="orientation">vertical</property>
+                                                                        <property name="valign">center</property>
+                                                                        <property name="spacing">2</property>
+                                                                        <property name="hexpand">true</property>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Cloud Music</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-title" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Personal cloud drive</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-subtitle" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
+                                                        <layout>
+                                                            <property name="column">2</property>
+                                                            <property name="row">1</property>
+                                                        </layout>
+                                                    </object>
+                                                </child>
+                                                <!-- Row 1, Col 3: My Radio -->
+                                                <child>
+                                                    <object class="GtkButton">
+                                                        <signal name="clicked" handler="radio_cb" swapped="true" />
+                                                        <style>
+                                                            <class name="my-entry-card" />
+                                                        </style>
+                                                        <child>
+                                                            <object class="GtkBox">
+                                                                <property name="orientation">horizontal</property>
+                                                                <property name="spacing">12</property>
+                                                                <property name="valign">center</property>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="halign">center</property>
+                                                                        <property name="valign">center</property>
+                                                                        <style>
+                                                                            <class name="my-entry-icon-box" />
+                                                                            <class name="my-accent-radio" />
+                                                                        </style>
+                                                                        <child>
+                                                                            <object class="GtkImage">
+                                                                                <property name="icon-name">headphones-symbolic</property>
+                                                                                <property name="pixel-size">20</property>
+                                                                                <property name="halign">center</property>
+                                                                                <property name="valign">center</property>
+                                                                                <property name="hexpand">true</property>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                                <child>
+                                                                    <object class="GtkBox">
+                                                                        <property name="orientation">vertical</property>
+                                                                        <property name="valign">center</property>
+                                                                        <property name="spacing">2</property>
+                                                                        <property name="hexpand">true</property>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">My Radio</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-title" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkLabel">
+                                                                                <property name="label" translatable="yes">Subscribed podcasts</property>
+                                                                                <property name="xalign">0</property>
+                                                                                <property name="ellipsize">end</property>
+                                                                                <style>
+                                                                                    <class name="my-entry-subtitle" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                    </object>
+                                                                </child>
+                                                            </object>
+                                                        </child>
+                                                        <layout>
+                                                            <property name="column">3</property>
+                                                            <property name="row">1</property>
+                                                        </layout>
+                                                    </object>
+                                                </child>
+                                            </object>
+                                        </child>
+                                        <!-- Recommended Song List Section -->
+                                        <child>
+                                            <object class="GtkBox">
+                                                <property name="orientation">vertical</property>
+                                                <property name="spacing">12</property>
+                                                <property name="hexpand">true</property>
+                                                <child>
+                                                    <object class="GtkBox">
+                                                        <property name="orientation">horizontal</property>
+                                                        <property name="spacing">8</property>
+                                                        <property name="valign">center</property>
+                                                        <child>
+                                                            <object class="GtkImage">
+                                                                <property name="halign">start</property>
+                                                                <property name="valign">center</property>
+                                                                <property name="icon-name">media-optical-cd-audio-symbolic</property>
+                                                                <property name="opacity">0.75</property>
+                                                            </object>
+                                                        </child>
+                                                        <child>
+                                                            <object class="GtkLabel">
+                                                                <property name="halign">start</property>
+                                                                <property name="valign">center</property>
+                                                                <property name="label" translatable="yes">Recommended Song List</property>
+                                                                <style>
+                                                                    <class name="my-section-title" />
+                                                                </style>
+                                                            </object>
+                                                        </child>
+                                                    </object>
+                                                </child>
+                                                <child>
+                                                    <object class="GtkSeparator">
+                                                        <property name="valign">start</property>
+                                                        <property name="sensitive">False</property>
+                                                        <property name="can-focus">False</property>
+                                                    </object>
+                                                </child>
                                                 <child>
                                                     <object class="GtkFlowBox" id="rec_grid">
                                                         <property name="hexpand">True</property>
