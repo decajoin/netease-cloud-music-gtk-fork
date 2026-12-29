@@ -241,10 +241,16 @@
                     </object>
                 </child>
                 <child>
-                    <object class="GtkScaleButton" id="volume_button">
+                    <object class="GtkMenuButton" id="volume_button">
                         <property name="focus-on-click">false</property>
                         <property name="valign">center</property>
-                        <property name="adjustment">volume_adjustment</property>
+                        <property name="icon-name">audio-volume-high-symbolic</property>
+                        <property name="popover">volume_popover</property>
+                        <style>
+                            <class name="flat" />
+                            <class name="circular" />
+                            <class name="volume-menu-btn" />
+                        </style>
                     </object>
                 </child>
                 <child>
@@ -300,11 +306,75 @@
         <property name="page-increment">1</property>
     </object>
     <object class="GtkAdjustment" id="volume_adjustment">
-        <property name="upper">10</property>
+        <property name="lower">0</property>
+        <property name="upper">1</property>
         <property name="value">0</property>
-        <property name="step-increment">0.5</property>
-        <property name="page-increment">2</property>
+        <property name="step-increment">0.01</property>
+        <property name="page-increment">0.05</property>
         <signal name="value-changed" handler="volume_cb" swapped="true" />
+    </object>
+    <object class="GtkPopover" id="volume_popover">
+        <property name="position">top</property>
+        <property name="autohide">true</property>
+        <property name="has-arrow">true</property>
+        <style>
+            <class name="volume-popover" />
+        </style>
+        <child>
+            <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="halign">center</property>
+                <property name="valign">center</property>
+                <property name="spacing">6</property>
+                <property name="width-request">40</property>
+                <child>
+                    <object class="GtkLabel" id="volume_percent_label">
+                        <property name="label">0%</property>
+                        <property name="halign">center</property>
+                        <property name="xalign">0.5</property>
+                        <property name="width-chars">4</property>
+                        <attributes>
+                            <attribute name="font-features" value="tnum=1" />
+                        </attributes>
+                        <style>
+                            <class name="volume-percent-label" />
+                        </style>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkScale" id="volume_scale">
+                        <property name="orientation">vertical</property>
+                        <property name="inverted">true</property>
+                        <property name="draw-value">false</property>
+                        <property name="has-origin">true</property>
+                        <property name="round-digits">-1</property>
+                        <property name="focusable">false</property>
+                        <property name="height-request">136</property>
+                        <property name="halign">center</property>
+                        <property name="adjustment">volume_adjustment</property>
+                        <style>
+                            <class name="player-volume-scale" />
+                        </style>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton" id="volume_mute_button">
+                        <property name="focusable">false</property>
+                        <property name="focus-on-click">false</property>
+                        <property name="halign">center</property>
+                        <property name="valign">center</property>
+                        <property name="icon-name">audio-volume-high-symbolic</property>
+                        <property name="tooltip-text" translatable="yes">Mute / Unmute</property>
+                        <signal name="clicked" handler="volume_mute_clicked_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="circular" />
+                            <class name="volume-mute-btn" />
+                        </style>
+                    </object>
+                </child>
+            </object>
+        </child>
     </object>
     <object class="GtkPopover" id="repeat_popover">
         <child>

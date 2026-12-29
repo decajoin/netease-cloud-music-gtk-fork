@@ -57,18 +57,59 @@ impl PlayerControls {
         let settings = Settings::new(crate::APP_ID);
 
         self.imp()
-            .volume_button
-            .set_icons(&[
-                "audio-volume-muted-symbolic",
-                "audio-volume-high-symbolic",
-                "audio-volume-low-symbolic",
-                "audio-volume-medium-symbolic",
-            ]);
-
-        self.imp()
             .settings
             .set(settings)
             .expect("Could not set `Settings`.");
+    }
+
+    fn setup_volume_controls(&self) {
+        let imp = self.imp();
+        let vol_btn = imp.volume_button.get();
+        let vol_popover = imp.volume_popover.get();
+
+        // 在音量图标上滚动滚轮即可无极微调音量，无需打开弹窗
+        let btn_scroll = EventControllerScroll::new(EventControllerScrollFlags::VERTICAL);
+        let obj_weak = self.downgrade();
+        btn_scroll.connect_scroll(move |_, _, dy| {
+            if let Some(obj) = obj_weak.upgrade() {
+                let delta = scroll_volume_delta(dy);
+                if delta.abs() > 0.0 {
+                    obj.adjust_volume(delta);
+                }
+            }
+            glib::Propagation::Stop
+        });
+        vol_btn.add_controller(btn_scroll);
+
+        // 在音量弹窗任意区域滚动同样走统一平滑无极滚轮逻辑
+        let pop_scroll = EventControllerScroll::new(EventControllerScrollFlags::VERTICAL);
+        pop_scroll.set_propagation_phase(PropagationPhase::Capture);
+        let obj_weak = self.downgrade();
+        pop_scroll.connect_scroll(move |_, _, dy| {
+            if let Some(obj) = obj_weak.upgrade() {
+                let delta = scroll_volume_delta(dy);
+                if delta.abs() > 0.0 {
+                    obj.adjust_volume(delta);
+                }
+            }
+            glib::Propagation::Stop
+        });
+        vol_popover.add_controller(pop_scroll);
+
+        // 右键或中键点击底栏音量按钮直接一键静音/取消静音
+        let click = GestureClick::new();
+        click.set_button(0);
+        let obj_weak = self.downgrade();
+        click.connect_pressed(move |gesture, _, _, _| {
+            let btn = gesture.current_button();
+            if btn == 2 || btn == 3 {
+                if let Some(obj) = obj_weak.upgrade() {
+                    obj.toggle_mute();
+                }
+                gesture.set_state(EventSequenceState::Claimed);
+            }
+        });
+        vol_btn.add_controller(click);
     }
 
     fn settings(&self) -> &Settings {
@@ -85,11 +126,13 @@ impl PlayerControls {
         } else {
             self.set_loops(loop_state);
         }
-        self.set_volume(if settings.boolean("mute-start") {
+        let initial_vol = if settings.boolean("mute-start") {
             0.0
         } else {
-            settings.double("volume")
-        });
+            settings.double("volume").clamp(0.0, 1.0)
+        };
+        self.set_volume(initial_vol);
+        self.sync_volume_ui(initial_vol);
 
         settings.bind("music-rate", self, "music-rate").build();
     }
@@ -624,6 +667,18 @@ impl PlayerControls {
     }
 
     pub fn gst_volume_changed(&self, volume: f64) {
+        let volume = volume.clamp(0.0, 1.0);
+        let imp = self.imp();
+        // 用户刚刚手动拖动/滚动音量条时忽略 GStreamer 的异步回声通知，防止滑块回弹抖动
+        if let Some(ts) = imp.last_user_volume_change.get() {
+            if ts.elapsed().as_millis() < 150 {
+                return;
+            }
+        }
+        let current: f64 = self.property("volume");
+        if (current - volume).abs() < 0.005 {
+            return;
+        }
         self.set_property("volume", volume);
     }
 
@@ -1090,8 +1145,10 @@ impl PlayerControls {
     }
 
     pub fn set_volume(&self, value: f64) {
+        let value = value.clamp(0.0, 1.0);
         let old: f64 = self.property("volume");
-        if (old * 100.0).round() as i64 != (value * 100.0).round() as i64 {
+        if (old - value).abs() > 1e-4 {
+            self.imp().last_user_volume_change.set(Some(Instant::now()));
             self.set_property("volume", value);
             let player = self.imp().player.get().unwrap();
             player.set_volume(value);
@@ -1104,6 +1161,49 @@ impl PlayerControls {
             debounce.debounce(1, move || {
                 let _ = sender.send_blocking(Action::PersistVolume(value));
             });
+        }
+    }
+
+    fn sync_volume_ui(&self, value: f64) {
+        let imp = self.imp();
+        let value = value.clamp(0.0, 1.0);
+        let adj = imp.volume_adjustment.get();
+        if (adj.value() - value).abs() > 1e-4 {
+            imp.updating_volume_ui.set(true);
+            adj.set_value(value);
+            imp.updating_volume_ui.set(false);
+        }
+
+        let pct = (value * 100.0).round() as i32;
+        let icon = volume_icon_name(value);
+        let is_muted = value <= 0.001;
+
+        let vol_btn = imp.volume_button.get();
+        vol_btn.set_icon_name(icon);
+        vol_btn.set_tooltip_text(Some(&gettext_f(
+            "Volume {pct}%",
+            &[("pct", &pct.to_string())],
+        )));
+        if is_muted {
+            vol_btn.add_css_class("muted");
+        } else {
+            vol_btn.remove_css_class("muted");
+        }
+
+        let pct_lbl = imp.volume_percent_label.get();
+        pct_lbl.set_label(&format!("{}%", pct));
+        if is_muted {
+            pct_lbl.add_css_class("muted");
+        } else {
+            pct_lbl.remove_css_class("muted");
+        }
+
+        let mute_btn = imp.volume_mute_button.get();
+        mute_btn.set_icon_name(icon);
+        if is_muted {
+            mute_btn.add_css_class("muted");
+        } else {
+            mute_btn.remove_css_class("muted");
         }
     }
 
@@ -1122,14 +1222,8 @@ impl PlayerControls {
         let imp = self.imp();
         match name {
             "volume" => {
-                let value = self.property::<f64>("volume");
-                let vol_btn = self.imp().volume_button.get();
-                vol_btn.set_value(value * 10.0);
-                let pct = (value.clamp(0.0, 1.0) * 100.0).round() as i32;
-                vol_btn.set_tooltip_text(Some(&gettext_f(
-                    "Volume {pct}%",
-                    &[("pct", &pct.to_string())],
-                )));
+                let value = self.property::<f64>("volume").clamp(0.0, 1.0);
+                self.sync_volume_ui(value);
                 if let Some(mpris) = imp.mpris.get() {
                     crate::MAINCONTEXT.spawn_local_with_priority(
                         Priority::LOW,
@@ -1202,7 +1296,15 @@ impl Default for PlayerControls {
 impl PlayerControls {
     #[template_callback]
     fn volume_cb(&self, adj: Adjustment) {
-        self.set_volume(adj.value() / 10.0);
+        if self.imp().updating_volume_ui.get() {
+            return;
+        }
+        self.set_volume(adj.value());
+    }
+
+    #[template_callback]
+    fn volume_mute_clicked_cb(&self) {
+        self.toggle_mute();
     }
 
     #[template_callback]
@@ -1293,7 +1395,15 @@ mod imp {
         #[template_child]
         pub duration_label: TemplateChild<Label>,
         #[template_child]
-        pub volume_button: TemplateChild<ScaleButton>,
+        pub volume_button: TemplateChild<MenuButton>,
+        #[template_child]
+        pub volume_popover: TemplateChild<Popover>,
+        #[template_child]
+        pub volume_adjustment: TemplateChild<Adjustment>,
+        #[template_child]
+        pub volume_percent_label: TemplateChild<Label>,
+        #[template_child]
+        pub volume_mute_button: TemplateChild<Button>,
 
         #[template_child]
         pub repeat_menu_button: TemplateChild<MenuButton>,
@@ -1343,6 +1453,10 @@ mod imp {
 
         // 快捷键静音前记录的音量，用于再次按 Ctrl+M 恢复
         pub mute_restore_volume: Cell<f64>,
+
+        // 防止程序同步音量滑块时触发重入回调与 GStreamer 回声抖动
+        pub updating_volume_ui: Cell<bool>,
+        pub last_user_volume_change: Cell<Option<Instant>>,
 
         // 听歌历史打卡状态追踪器（累计实际 Playing 时长，防止暂停/拖动虚增与重复上报）
         pub scrobble: RefCell<ScrobbleTracker>,
@@ -1611,6 +1725,7 @@ mod imp {
 
             obj.setup_player();
             obj.setup_settings();
+            obj.setup_volume_controls();
 
             obj.setup_notify_connect();
 
@@ -1710,6 +1825,29 @@ mod imp {
     }
     impl WidgetImpl for PlayerControls {}
     impl BoxImpl for PlayerControls {}
+}
+
+fn volume_icon_name(value: f64) -> &'static str {
+    if value <= 0.001 {
+        "audio-volume-muted-symbolic"
+    } else if value < 0.34 {
+        "audio-volume-low-symbolic"
+    } else if value < 0.67 {
+        "audio-volume-medium-symbolic"
+    } else {
+        "audio-volume-high-symbolic"
+    }
+}
+
+fn scroll_volume_delta(dy: f64) -> f64 {
+    if !dy.is_finite() || dy == 0.0 {
+        return 0.0;
+    }
+    if dy.abs() > 2.0 {
+        (-dy / 240.0).clamp(-0.08, 0.08)
+    } else {
+        (-dy * 0.02).clamp(-0.08, 0.08)
+    }
 }
 
 fn extract_primary_artist(singer: &str) -> Option<String> {
@@ -1842,8 +1980,27 @@ impl ScrobbleTracker {
 
 #[cfg(test)]
 mod tests {
-    use super::{ScrobbleRecord, ScrobbleTracker, extract_primary_artist};
+    use super::{
+        ScrobbleRecord, ScrobbleTracker, extract_primary_artist, scroll_volume_delta,
+        volume_icon_name,
+    };
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn test_volume_helpers() {
+        assert_eq!(volume_icon_name(0.0), "audio-volume-muted-symbolic");
+        assert_eq!(volume_icon_name(0.0005), "audio-volume-muted-symbolic");
+        assert_eq!(volume_icon_name(0.15), "audio-volume-low-symbolic");
+        assert_eq!(volume_icon_name(0.5), "audio-volume-medium-symbolic");
+        assert_eq!(volume_icon_name(0.85), "audio-volume-high-symbolic");
+
+        // 向上滚轮增大音量，向下滚轮减小音量；触控板小幅度增量无极微调
+        assert!((scroll_volume_delta(-1.0) - 0.02).abs() < 1e-6);
+        assert!((scroll_volume_delta(1.0) + 0.02).abs() < 1e-6);
+        assert!((scroll_volume_delta(-0.1) - 0.002).abs() < 1e-6);
+        assert!((scroll_volume_delta(-12.0) - 0.05).abs() < 1e-6);
+        assert_eq!(scroll_volume_delta(0.0), 0.0);
+    }
 
     #[test]
     fn test_extract_primary_artist() {

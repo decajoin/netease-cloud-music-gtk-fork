@@ -749,6 +749,91 @@ scale.player-seek-scale:active > trough > slider {
     transform: scale(1.24);
 }
 
+/* Custom stepless volume popover & slider */
+menubutton.volume-menu-btn > button {
+    border-radius: 999px;
+}
+
+menubutton.volume-menu-btn.muted > button {
+    color: #e5484d;
+}
+
+popover.volume-popover > contents {
+    padding: 10px 6px 8px 6px;
+    border-radius: 14px;
+    border: 1px solid alpha(@theme_fg_color, 0.10);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+}
+
+.volume-percent-label {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.78;
+}
+
+.volume-percent-label.muted {
+    color: #e5484d;
+    opacity: 0.92;
+}
+
+scale.player-volume-scale {
+    padding: 4px 10px;
+    outline: none;
+}
+
+scale.player-volume-scale > trough {
+    min-width: 4px;
+    border-radius: 999px;
+    background-color: alpha(@theme_fg_color, 0.16);
+}
+
+scale.player-volume-scale > trough > highlight {
+    min-width: 4px;
+    border-radius: 999px;
+    background-color: #e5484d;
+    background-image: none;
+}
+
+scale.player-volume-scale > trough > slider {
+    min-width: 12px;
+    min-height: 12px;
+    margin: -4px;
+    padding: 0px;
+    border: none;
+    outline: none;
+    border-radius: 100%;
+    background-color: #ffffff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.16), 0 1px 4px rgba(0, 0, 0, 0.32);
+    transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+scale.player-volume-scale:hover > trough > slider {
+    transform: scale(1.18);
+    box-shadow: 0 0 0 1px rgba(229, 72, 77, 0.34), 0 2px 6px rgba(0, 0, 0, 0.38);
+}
+
+scale.player-volume-scale:active > trough > slider {
+    transform: scale(1.24);
+    box-shadow: 0 0 0 2px rgba(229, 72, 77, 0.44), 0 2px 8px rgba(0, 0, 0, 0.42);
+}
+
+button.volume-mute-btn {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0px;
+    opacity: 0.78;
+    transition: color 140ms ease, opacity 140ms ease, background-color 140ms ease;
+}
+
+button.volume-mute-btn:hover {
+    opacity: 1.0;
+}
+
+button.volume-mute-btn.muted {
+    color: #e5484d;
+    opacity: 1.0;
+}
+
 /* Toplist sidebar styling */
 .toplist-sidebar-scroll {
     border-right: 1px solid alpha(@theme_fg_color, 0.06);

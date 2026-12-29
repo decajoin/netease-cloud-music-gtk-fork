@@ -1062,5 +1062,9 @@ msgstr "已删除歌单 [{name}]"
 msgid "Failed to delete playlist"
 msgstr "删除歌单失败"
 
+#: data/gtk/player-controls.ui
+msgid "Mute / Unmute"
+msgstr "静音 / 取消静音"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"
