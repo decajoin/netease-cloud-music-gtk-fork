@@ -5,6 +5,7 @@
 //
 
 mod discover;
+mod lyrics_effects;
 mod my_page;
 mod play_record_page;
 mod player_controls;

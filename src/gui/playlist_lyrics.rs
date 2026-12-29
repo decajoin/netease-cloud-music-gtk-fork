@@ -22,14 +22,51 @@ use std::{
 use crate::{
     application::Action,
     gui::{
+        lyrics_effects::{
+            CoverGlowBackdrop, FluidAmbientBackground, InterludeDotsWidget, LyricsFadeBin,
+        },
         songlist_row::SonglistRow,
         songlist_view::{SongListView, ensure_songlist_css},
     },
     model::ImageDownloadImpl,
     ncmapi::{SongComment, SongCommentsPage},
     path::CACHE,
-    utils::{gettext_f, make_blurred_ambient_texture},
+    utils::{
+        AmbientPalette, extract_ambient_palette, gettext_f, make_fluid_cover_texture,
+        setup_ellipsis_tooltip,
+    },
 };
+
+pub(crate) const INTRO_MIN_MS: u64 = 3_500;
+pub(crate) const INTERLUDE_GAP_MIN_MS: u64 = 7_500;
+pub(crate) const INTERLUDE_LEAD_IN_MS: u64 = 3_000;
+pub(crate) const INTERLUDE_CREDIT_LEAD_IN_MS: u64 = 1_200;
+pub(crate) const INTERLUDE_OUTRO_GUARD_MS: u64 = 350;
+
+fn is_credit_lyric_line(text: &str) -> bool {
+    let t = text.trim();
+    t.starts_with("作词")
+        || t.starts_with("作曲")
+        || t.starts_with("编曲")
+        || t.starts_with("制作人")
+        || t.starts_with("词：")
+        || t.starts_with("曲：")
+        || t.starts_with("词:")
+        || t.starts_with("曲:")
+        || t.starts_with("Lyricist")
+        || t.starts_with("Composer")
+        || t.starts_with("Arranger")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct InterludeState {
+    /// 0 表示首句之前的前奏；i + 1 表示第 i 句与第 i + 1 句之间的长间奏
+    pub slot: usize,
+    /// 当前间奏进度（0.0..=1.0）
+    pub progress: f64,
+    /// 当前间奏段总时长（毫秒）
+    pub duration_ms: u64,
+}
 
 pub(crate) fn format_compact_count(count: u64) -> String {
     if count >= 100_000_000 {
@@ -87,6 +124,45 @@ pub(crate) fn lyric_neighbor_range(center: usize, len: usize) -> std::ops::Range
     center.saturating_sub(4)..(center.saturating_add(5)).min(len)
 }
 
+/// 检测当前时间是否处于前奏或句间长间奏，并返回呼吸三点插槽与归一化进度。
+pub(crate) fn detect_interlude_state(groups: &[LyricGroup], time_ms: u64) -> Option<InterludeState> {
+    let first = groups.first()?;
+    if first.time_ms >= INTRO_MIN_MS && time_ms + INTERLUDE_OUTRO_GUARD_MS < first.time_ms {
+        let duration_ms = first.time_ms.max(1);
+        let progress = (time_ms as f64 / duration_ms as f64).clamp(0.0, 1.0);
+        return Some(InterludeState {
+            slot: 0,
+            progress,
+            duration_ms,
+        });
+    }
+
+    let idx = find_active_group_index(groups, time_ms)?;
+    let next = groups.get(idx + 1)?;
+    let cur_ts = groups[idx].time_ms;
+    let gap = next.time_ms.saturating_sub(cur_ts);
+    if gap < INTERLUDE_GAP_MIN_MS {
+        return None;
+    }
+    let lead_in = if is_credit_lyric_line(&groups[idx].main) {
+        INTERLUDE_CREDIT_LEAD_IN_MS
+    } else {
+        INTERLUDE_LEAD_IN_MS
+    };
+    let start = cur_ts.saturating_add(lead_in);
+    let end = next.time_ms;
+    if time_ms >= start && time_ms + INTERLUDE_OUTRO_GUARD_MS < end {
+        let duration_ms = end.saturating_sub(start).max(1);
+        let progress = (time_ms.saturating_sub(start) as f64 / duration_ms as f64).clamp(0.0, 1.0);
+        return Some(InterludeState {
+            slot: idx + 1,
+            progress,
+            duration_ms,
+        });
+    }
+    None
+}
+
 /// 查找当前播放时间（毫秒）对应的高亮歌词组下标。
 pub(crate) fn find_active_group_index(groups: &[LyricGroup], time_ms: u64) -> Option<usize> {
     if groups.is_empty() {
@@ -120,15 +196,22 @@ impl PlayListLyricsPage {
             return;
         };
         let opacity = settings.double("custom-bg-opacity").clamp(0.0, 1.0);
-        imp.ambient_picture.set_opacity(opacity);
+        imp.fluid_bg.set_intensity(opacity);
     }
 
     pub fn set_playing(&self, is_playing: bool) {
-        let cover_box = self.imp().big_cover_box.get();
+        let imp = self.imp();
+        imp.is_playing.set(is_playing);
+        let cover_box = imp.big_cover_box.get();
         if is_playing {
             cover_box.remove_css_class("paused");
         } else {
             cover_box.add_css_class("paused");
+        }
+        imp.fluid_bg.set_playing(is_playing);
+        imp.cover_glow.set_playing(is_playing);
+        for (_, _, dots) in imp.interlude_slots.borrow().iter() {
+            dots.set_playing(is_playing);
         }
     }
 
@@ -224,7 +307,12 @@ impl PlayListLyricsPage {
         imp.mini_title_label.set_label(&si.name);
         imp.mini_meta_label.set_label(&meta);
         imp.big_title_label.set_label(&si.name);
-        imp.big_meta_label.set_label(&meta);
+        imp.big_artist_label.set_label(&si.singer);
+        imp.big_artist_btn.set_visible(!si.singer.is_empty());
+        imp.big_album_label.set_label(&si.album);
+        imp.big_album_btn.set_visible(!si.album.is_empty());
+        imp.big_meta_sep
+            .set_visible(!si.singer.is_empty() && !si.album.is_empty());
 
         // 切歌时重置评论缓存；若当前正停留在评论页则自动加载新歌评论
         if prev_song_id != si.id {
@@ -240,32 +328,38 @@ impl PlayListLyricsPage {
         }
         imp.cover_album_id.set(si.album_id);
 
-        let mut path = CACHE.clone();
+        let mut hi_path = CACHE.clone();
+        let mut legacy_path = CACHE.clone();
         if si.album_id != 0 {
-            path.push(format!("{}-songlist.jpg", si.album_id));
+            hi_path.push(format!("{}-cover-600.jpg", si.album_id));
+            legacy_path.push(format!("{}-songlist.jpg", si.album_id));
         } else {
-            path.push(format!("song-{}-cover.jpg", si.id));
+            hi_path.push(format!("song-{}-cover-600.jpg", si.id));
+            legacy_path.push(format!("song-{}-cover.jpg", si.id));
         }
 
-        if path.exists() {
-            self.apply_cover_from_file(&path);
+        if hi_path.exists() {
+            self.apply_cover_from_file(&hi_path);
         } else {
-            imp.mini_cover_image
-                .set_icon_name(Some("audio-x-generic-symbolic"));
-            imp.big_cover_image
-                .set_icon_name(Some("audio-x-generic-symbolic"));
-            imp.ambient_picture
-                .set_paintable(Option::<&gdk::Texture>::None);
+            if legacy_path.exists() {
+                // 先用本地已有中等分辨率图秒开过渡，同时后台拉取 600px 高清封面替换
+                self.apply_cover_from_file(&legacy_path);
+            } else {
+                imp.mini_cover_image
+                    .set_icon_name(Some("audio-x-generic-symbolic"));
+                imp.big_cover_stack.set_visible_child_name("placeholder");
+                imp.fluid_bg.clear_cover_visual();
+            }
             if !si.pic_url.is_empty() {
                 if let Some(sender) = imp.sender.get() {
                     let page_weak = SendWeakRef::from(self.downgrade());
-                    let path_cb = path.clone();
+                    let path_cb = hi_path.clone();
                     let album_id = si.album_id;
                     let _ = sender.send_blocking(Action::DownloadImage(
                         si.pic_url.clone(),
-                        path,
-                        320,
-                        320,
+                        hi_path,
+                        600,
+                        600,
                         Some(Arc::new(move |_| {
                             if let Some(page) = page_weak.upgrade() {
                                 if page.imp().cover_album_id.get() == album_id {
@@ -283,11 +377,20 @@ impl PlayListLyricsPage {
         let imp = self.imp();
         if let Ok(texture) = gdk::Texture::from_filename(path) {
             imp.mini_cover_image.set_paintable(Some(&texture));
-            imp.big_cover_image.set_paintable(Some(&texture));
+            let use_b = imp.big_cover_use_b.get();
+            if use_b {
+                imp.big_cover_pic_b.set_paintable(Some(&texture));
+                imp.big_cover_stack.set_visible_child_name("pic_b");
+            } else {
+                imp.big_cover_pic_a.set_paintable(Some(&texture));
+                imp.big_cover_stack.set_visible_child_name("pic_a");
+            }
+            imp.big_cover_use_b.set(!use_b);
         }
-        if let Some(blurred) = make_blurred_ambient_texture(path) {
-            imp.ambient_picture.set_paintable(Some(&blurred));
-        }
+        let palette = extract_ambient_palette(path).unwrap_or_else(AmbientPalette::default);
+        let fluid_tex = make_fluid_cover_texture(path);
+        imp.fluid_bg.set_cover_visual(palette, fluid_tex);
+        imp.cover_glow.set_color(palette.glow);
     }
 
     // 在页面挂载到窗口后调用：订阅 current-song-changed / song-like-changed 并定位到当前曲目。
@@ -321,6 +424,7 @@ impl PlayListLyricsPage {
             });
         }
         let current_id = window.current_song_id();
+        self.set_playing(window.is_playing());
         if let Some(si) = window.current_song() {
             self.update_track_header(&si);
         }
@@ -335,7 +439,33 @@ impl PlayListLyricsPage {
             lyrics_box.remove(&child);
         }
         imp.lyric_buttons.borrow_mut().clear();
+        imp.interlude_slots.borrow_mut().clear();
         imp.last_active.set(None);
+        imp.last_interlude_slot.set(None);
+    }
+
+    fn build_interlude_revealer(&self, is_playing: bool) -> (Revealer, InterludeDotsWidget) {
+        let dots = InterludeDotsWidget::new();
+        dots.set_playing(is_playing);
+        let wrap = gtk::Box::builder()
+            .orientation(Orientation::Horizontal)
+            .halign(Align::Start)
+            .valign(Align::Center)
+            .margin_start(6)
+            .margin_top(6)
+            .margin_bottom(6)
+            .build();
+        wrap.add_css_class("lyrics-interlude-row");
+        wrap.append(&dots);
+
+        let revealer = Revealer::builder()
+            .transition_type(RevealerTransitionType::SlideDown)
+            .transition_duration(280)
+            .reveal_child(false)
+            .halign(Align::Start)
+            .child(&wrap)
+            .build();
+        (revealer, dots)
     }
 
     pub fn update_lyrics_text(&self, text: &str) {
@@ -361,21 +491,33 @@ impl PlayListLyricsPage {
 
         let lyrics_box = imp.lyrics_box.get();
         let sender = imp.sender.get().cloned();
+        let is_playing = imp.is_playing.get();
         let mut buttons = Vec::with_capacity(groups.len());
+        let mut interlude_slots: Vec<(usize, Revealer, InterludeDotsWidget)> = Vec::new();
+
+        // 若歌曲首句前存在 >= 4s 前奏，预先挂载前奏呼吸三点槽位（slot = 0）
+        if groups[0].time_ms >= INTRO_MIN_MS {
+            let (revealer, dots) = self.build_interlude_revealer(is_playing);
+            lyrics_box.append(&revealer);
+            interlude_slots.push((0, revealer, dots));
+        }
 
         for (idx, group) in groups.iter().enumerate() {
             let content = gtk::Box::builder()
                 .orientation(Orientation::Vertical)
-                .spacing(3)
-                .halign(Align::Center)
+                .spacing(4)
+                .halign(Align::Fill)
+                .hexpand(true)
                 .build();
 
             let main_lbl = Label::builder()
                 .label(&group.main)
                 .wrap(true)
                 .wrap_mode(pango::WrapMode::WordChar)
-                .justify(Justification::Center)
-                .halign(Align::Center)
+                .justify(Justification::Left)
+                .xalign(0.0)
+                .halign(Align::Fill)
+                .hexpand(true)
                 .build();
             main_lbl.add_css_class("lyric-main-text");
             content.append(&main_lbl);
@@ -385,8 +527,10 @@ impl PlayListLyricsPage {
                     .label(trans)
                     .wrap(true)
                     .wrap_mode(pango::WrapMode::WordChar)
-                    .justify(Justification::Center)
-                    .halign(Align::Center)
+                    .justify(Justification::Left)
+                    .xalign(0.0)
+                    .halign(Align::Fill)
+                    .hexpand(true)
                     .build();
                 trans_lbl.add_css_class("lyric-trans-text");
                 content.append(&trans_lbl);
@@ -394,6 +538,8 @@ impl PlayListLyricsPage {
 
             let btn = Button::builder()
                 .child(&content)
+                .halign(Align::Fill)
+                .hexpand(true)
                 .focus_on_click(false)
                 .build();
             btn.add_css_class("flat");
@@ -404,6 +550,7 @@ impl PlayListLyricsPage {
                 let page_weak = self.downgrade();
                 btn.connect_clicked(move |_| {
                     if let Some(page) = page_weak.upgrade() {
+                        page.hide_all_interludes();
                         page.apply_active_index(idx, true);
                     }
                     let _ = sender.send_blocking(Action::SeekTo(time_ms * 1000));
@@ -412,10 +559,20 @@ impl PlayListLyricsPage {
 
             lyrics_box.append(&btn);
             buttons.push(btn);
+
+            // 若当前句与下一句之间存在长间奏，预先挂载句间呼吸三点槽位（slot = idx + 1）
+            if let Some(next) = groups.get(idx + 1) {
+                if next.time_ms.saturating_sub(group.time_ms) >= INTERLUDE_GAP_MIN_MS {
+                    let (revealer, dots) = self.build_interlude_revealer(is_playing);
+                    lyrics_box.append(&revealer);
+                    interlude_slots.push((idx + 1, revealer, dots));
+                }
+            }
         }
 
         imp.lyric_groups.replace(groups);
         imp.lyric_buttons.replace(buttons);
+        imp.interlude_slots.replace(interlude_slots);
         imp.scroll_lyrics_win.vadjustment().set_value(0.0);
     }
 
@@ -711,19 +868,69 @@ impl PlayListLyricsPage {
         card
     }
 
+    fn hide_all_interludes(&self) {
+        let imp = self.imp();
+        if imp.last_interlude_slot.replace(None).is_some() {
+            for (_, rev, dots) in imp.interlude_slots.borrow().iter() {
+                rev.set_reveal_child(false);
+                dots.set_state(false, 0.0, 1000);
+            }
+        }
+    }
+
+    fn apply_interlude_state(&self, state: Option<InterludeState>, should_scroll: bool) {
+        let imp = self.imp();
+        let target_slot = state.map(|s| s.slot);
+        let prev_slot = imp.last_interlude_slot.replace(target_slot);
+
+        let slots = imp.interlude_slots.borrow();
+        let mut focus_widget: Option<Widget> = None;
+
+        for (slot, rev, dots) in slots.iter() {
+            if let Some(st) = state {
+                if *slot == st.slot {
+                    rev.set_reveal_child(true);
+                    dots.set_state(true, st.progress, st.duration_ms);
+                    if prev_slot != Some(*slot) {
+                        focus_widget = Some(rev.clone().upcast());
+                    }
+                    continue;
+                }
+            }
+            if rev.reveals_child() {
+                rev.set_reveal_child(false);
+                dots.set_state(false, 0.0, 1000);
+            }
+        }
+        drop(slots);
+
+        if should_scroll {
+            if let Some(w) = focus_widget {
+                self.smooth_scroll_to_widget(&w);
+            }
+        }
+    }
+
     pub fn update_lyrics_highlight(&self, time_ms: u64) {
-        let active = {
+        let (active, interlude) = {
             let groups = self.imp().lyric_groups.borrow();
-            find_active_group_index(&groups, time_ms)
+            (
+                find_active_group_index(&groups, time_ms),
+                detect_interlude_state(&groups, time_ms),
+            )
         };
+        let user_scrolling = *self.imp().scrolled.lock().unwrap() > 0;
+        self.apply_interlude_state(interlude, !user_scrolling);
+
         let Some(idx) = active else {
             return;
         };
         if self.imp().last_active.get() == Some(idx) {
             return;
         }
-        let user_scrolling = *self.imp().scrolled.lock().unwrap() > 0;
-        self.apply_active_index(idx, !user_scrolling);
+        // 正在展示句间间奏时不把焦点强行拉回上一句
+        let scroll_to_lyric = !user_scrolling && interlude.is_none();
+        self.apply_active_index(idx, scroll_to_lyric);
     }
 
     fn apply_active_index(&self, idx: usize, should_scroll: bool) {
@@ -755,17 +962,17 @@ impl PlayListLyricsPage {
         }
         if let Some(cur_btn) = buttons.get(idx) {
             if should_scroll {
-                self.smooth_scroll_to_button(cur_btn);
+                self.smooth_scroll_to_widget(cur_btn.upcast_ref());
             }
         }
     }
 
-    /// 260ms cubic ease-out 平滑滚动，将当前演唱歌词居中至屏幕黄金位置（42% 高度）。
-    fn smooth_scroll_to_button(&self, btn: &Button) {
+    /// 260ms cubic ease-out 平滑滚动，将当前演唱歌词或间奏指示居中至屏幕黄金位置（42% 高度）。
+    fn smooth_scroll_to_widget(&self, target_widget: &Widget) {
         let imp = self.imp();
         let scroll_win = imp.scroll_lyrics_win.get();
         let lyrics_box = imp.lyrics_box.get();
-        let btn_weak = btn.downgrade();
+        let target_weak = target_widget.downgrade();
         let box_weak = lyrics_box.downgrade();
         let win_weak = scroll_win.downgrade();
         let anim_gen = imp.scroll_anim_gen.clone();
@@ -776,12 +983,12 @@ impl PlayListLyricsPage {
             if anim_gen.get() != anim_id {
                 return;
             }
-            let (Some(btn), Some(lbox), Some(sw)) =
-                (btn_weak.upgrade(), box_weak.upgrade(), win_weak.upgrade())
+            let (Some(w), Some(lbox), Some(sw)) =
+                (target_weak.upgrade(), box_weak.upgrade(), win_weak.upgrade())
             else {
                 return;
             };
-            let Some(pt) = btn.compute_point(&lbox, &graphene::Point::zero()) else {
+            let Some(pt) = w.compute_point(&lbox, &graphene::Point::zero()) else {
                 return;
             };
             let vadj = sw.vadjustment();
@@ -790,9 +997,9 @@ impl PlayListLyricsPage {
             if page <= 0.0 || upper <= page {
                 return;
             }
-            let btn_h = btn.height() as f64;
+            let w_h = w.height() as f64;
             let margin_top = lbox.margin_top() as f64;
-            let target = (pt.y() as f64 + margin_top + btn_h / 2.0 - page * 0.42)
+            let target = (pt.y() as f64 + margin_top + w_h / 2.0 - page * 0.42)
                 .clamp(vadj.lower(), upper - page);
             let start = vadj.value();
             if (target - start).abs() < 1.5 {
@@ -837,7 +1044,7 @@ mod imp {
     #[template(resource = "/com/gitee/gmg137/NeteaseCloudMusicGtk4/gtk/playlist-lyrics-page.ui")]
     pub struct PlayListLyricsPage {
         #[template_child]
-        pub ambient_picture: TemplateChild<Picture>,
+        pub fluid_bg: TemplateChild<FluidAmbientBackground>,
         #[template_child]
         pub left_stack: TemplateChild<Stack>,
         #[template_child]
@@ -845,13 +1052,27 @@ mod imp {
         #[template_child]
         pub songs_list: TemplateChild<SongListView>,
         #[template_child]
+        pub cover_glow: TemplateChild<CoverGlowBackdrop>,
+        #[template_child]
         pub big_cover_box: TemplateChild<Box>,
         #[template_child]
-        pub big_cover_image: TemplateChild<Image>,
+        pub big_cover_stack: TemplateChild<Stack>,
+        #[template_child]
+        pub big_cover_pic_a: TemplateChild<Picture>,
+        #[template_child]
+        pub big_cover_pic_b: TemplateChild<Picture>,
         #[template_child]
         pub big_title_label: TemplateChild<Label>,
         #[template_child]
-        pub big_meta_label: TemplateChild<Label>,
+        pub big_artist_btn: TemplateChild<Button>,
+        #[template_child]
+        pub big_artist_label: TemplateChild<Label>,
+        #[template_child]
+        pub big_meta_sep: TemplateChild<Label>,
+        #[template_child]
+        pub big_album_btn: TemplateChild<Button>,
+        #[template_child]
+        pub big_album_label: TemplateChild<Label>,
         #[template_child]
         pub mini_track_bar: TemplateChild<Box>,
         #[template_child]
@@ -889,8 +1110,12 @@ mod imp {
         pub settings: OnceCell<Settings>,
         pub(crate) lyric_groups: RefCell<Vec<LyricGroup>>,
         pub(crate) lyric_buttons: RefCell<Vec<Button>>,
+        pub(crate) interlude_slots: RefCell<Vec<(usize, Revealer, InterludeDotsWidget)>>,
         pub subscribed: Cell<bool>,
+        pub is_playing: Cell<bool>,
+        pub big_cover_use_b: Cell<bool>,
         pub last_active: Cell<Option<usize>>,
+        pub last_interlude_slot: Cell<Option<usize>>,
         pub loaded_song_id: Cell<u64>,
         pub cover_album_id: Cell<u64>,
         pub comments_song_id: Cell<u64>,
@@ -906,6 +1131,10 @@ mod imp {
         type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
+            FluidAmbientBackground::ensure_type();
+            CoverGlowBackdrop::ensure_type();
+            LyricsFadeBin::ensure_type();
+            InterludeDotsWidget::ensure_type();
             klass.bind_template();
             klass.bind_template_callbacks();
         }
@@ -956,6 +1185,19 @@ mod imp {
         }
 
         #[template_callback]
+        fn artist_clicked_cb(&self) {
+            let Some(sender) = self.sender.get() else {
+                return;
+            };
+            if let Some(si) = self.current_song.borrow().clone() {
+                let artist = si.singer.split('/').next().unwrap_or(&si.singer).trim();
+                if !artist.is_empty() {
+                    let _ = sender.send_blocking(Action::ToSingerByName(artist.to_string()));
+                }
+            }
+        }
+
+        #[template_callback]
         fn toggle_immersive_cb(&self) {
             let is_artwork = self.left_stack.visible_child_name().as_deref() == Some("artwork");
             if is_artwork {
@@ -997,6 +1239,9 @@ mod imp {
             self.parent_constructed();
             ensure_songlist_css();
             obj.setup_scroll_controller();
+            setup_ellipsis_tooltip(&self.big_title_label);
+            setup_ellipsis_tooltip(&self.big_artist_label);
+            setup_ellipsis_tooltip(&self.big_album_label);
 
             let settings = Settings::new(crate::APP_ID);
             settings.connect_changed(
@@ -1035,8 +1280,8 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::{
-        find_active_group_index, format_compact_count, group_lyrics_by_timestamp,
-        lyric_neighbor_range,
+        detect_interlude_state, find_active_group_index, format_compact_count,
+        group_lyrics_by_timestamp, lyric_neighbor_range,
     };
 
     #[test]
@@ -1077,5 +1322,43 @@ mod tests {
         assert_eq!(find_active_group_index(&groups, 3_500), Some(1));
         assert_eq!(find_active_group_index(&groups, 9_999), Some(2));
         assert_eq!(find_active_group_index(&[], 1_000), None);
+    }
+
+    #[test]
+    fn test_detect_interlude_state() {
+        let lyrics = vec![
+            (12_000, "intro done\n".to_string()),
+            (16_000, "short gap\n".to_string()),
+            (30_000, "after interlude\n".to_string()),
+        ];
+        let groups = group_lyrics_by_timestamp(&lyrics);
+
+        // 前奏（0..12s）：6s 时应激活 slot 0 且进度约 0.5
+        let intro = detect_interlude_state(&groups, 6_000).expect("should detect intro");
+        assert_eq!(intro.slot, 0);
+        assert!((intro.progress - 0.5).abs() < 1e-4);
+
+        // 紧接开唱前 200ms 应提前收起，不遮挡首句
+        assert!(detect_interlude_state(&groups, 11_800).is_none());
+
+        // 12s -> 16s 间隔仅 4s，不触发句间间奏
+        assert!(detect_interlude_state(&groups, 14_000).is_none());
+
+        // 16s -> 30s 间隔 14s：前 3.0s（唱完本句）不触发，之后到 29.65s 期间激活 slot 2
+        assert!(detect_interlude_state(&groups, 18_500).is_none());
+        let mid = detect_interlude_state(&groups, 24_500).expect("should detect mid interlude");
+        assert_eq!(mid.slot, 2);
+        assert!((mid.progress - 0.5).abs() < 0.02);
+        assert!(detect_interlude_state(&groups, 29_800).is_none());
+
+        // 网易云常见前奏元数据行（编曲：xxx）后长前奏应在 1.2s 后即触发呼吸三点
+        let credit_lrc = vec![
+            (2_000, "编曲：Martin Tang\n".to_string()),
+            (22_000, "我问为什么\n".to_string()),
+        ];
+        let credit_groups = group_lyrics_by_timestamp(&credit_lrc);
+        let credit_interlude =
+            detect_interlude_state(&credit_groups, 4_000).expect("should trigger after credit line");
+        assert_eq!(credit_interlude.slot, 1);
     }
 }

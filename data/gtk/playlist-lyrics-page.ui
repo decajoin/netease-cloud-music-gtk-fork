@@ -7,7 +7,7 @@
             <object class="GtkOverlay">
                 <property name="hexpand">true</property>
                 <property name="vexpand">true</property>
-                <!-- Full-page blurred cover ambient background -->
+                <!-- Full-page dynamic fluid mesh gradient background -->
                 <child>
                     <object class="GtkOverlay">
                         <property name="hexpand">true</property>
@@ -15,12 +15,9 @@
                         <property name="can-target">false</property>
                         <property name="overflow">hidden</property>
                         <child>
-                            <object class="GtkPicture" id="ambient_picture">
+                            <object class="FluidAmbientBackground" id="fluid_bg">
                                 <property name="hexpand">true</property>
                                 <property name="vexpand">true</property>
-                                <property name="can-shrink">true</property>
-                                <property name="content-fit">cover</property>
-                                <property name="opacity">0.38</property>
                             </object>
                         </child>
                         <child type="overlay">
@@ -189,34 +186,88 @@
                                                         <property name="halign">center</property>
                                                         <property name="valign">center</property>
                                                         <property name="vexpand">true</property>
-                                                        <property name="spacing">18</property>
-                                                        <property name="margin-start">32</property>
-                                                        <property name="margin-end">32</property>
-                                                        <property name="margin-bottom">28</property>
+                                                        <property name="spacing">4</property>
+                                                        <property name="margin-start">24</property>
+                                                        <property name="margin-end">24</property>
+                                                        <property name="margin-bottom">24</property>
                                                         <child>
-                                                            <object class="GtkBox" id="big_cover_box">
-                                                                <property name="width-request">260</property>
-                                                                <property name="height-request">260</property>
+                                                            <object class="GtkOverlay">
                                                                 <property name="halign">center</property>
                                                                 <property name="valign">center</property>
-                                                                <property name="hexpand">false</property>
-                                                                <property name="vexpand">false</property>
-                                                                <property name="overflow">hidden</property>
-                                                                <property name="tooltip-text" translatable="yes">View Album</property>
-                                                                <style>
-                                                                    <class name="lyrics-big-cover" />
-                                                                </style>
                                                                 <child>
-                                                                    <object class="GtkGestureClick">
-                                                                        <signal name="pressed" handler="cover_clicked_cb" swapped="true" />
-                                                                    </object>
-                                                                </child>
-                                                                <child>
-                                                                    <object class="GtkImage" id="big_cover_image">
-                                                                        <property name="pixel-size">260</property>
-                                                                        <property name="icon-name">audio-x-generic-symbolic</property>
+                                                                    <object class="CoverGlowBackdrop" id="cover_glow">
+                                                                        <property name="width-request">416</property>
+                                                                        <property name="height-request">396</property>
                                                                         <property name="halign">center</property>
                                                                         <property name="valign">center</property>
+                                                                    </object>
+                                                                </child>
+                                                                <child type="overlay">
+                                                                    <object class="GtkBox" id="big_cover_box">
+                                                                        <property name="width-request">340</property>
+                                                                        <property name="height-request">340</property>
+                                                                        <property name="halign">center</property>
+                                                                        <property name="valign">center</property>
+                                                                        <property name="hexpand">false</property>
+                                                                        <property name="vexpand">false</property>
+                                                                        <property name="overflow">hidden</property>
+                                                                        <property name="tooltip-text" translatable="yes">View Album</property>
+                                                                        <style>
+                                                                            <class name="lyrics-big-cover" />
+                                                                        </style>
+                                                                        <child>
+                                                                            <object class="GtkGestureClick">
+                                                                                <signal name="pressed" handler="cover_clicked_cb" swapped="true" />
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkStack" id="big_cover_stack">
+                                                                                <property name="transition-type">crossfade</property>
+                                                                                <property name="transition-duration">340</property>
+                                                                                <property name="hexpand">true</property>
+                                                                                <property name="vexpand">true</property>
+                                                                                <child>
+                                                                                    <object class="GtkStackPage">
+                                                                                        <property name="name">placeholder</property>
+                                                                                        <property name="child">
+                                                                                            <object class="GtkImage">
+                                                                                                <property name="pixel-size">96</property>
+                                                                                                <property name="icon-name">audio-x-generic-symbolic</property>
+                                                                                                <property name="halign">center</property>
+                                                                                                <property name="valign">center</property>
+                                                                                                <property name="opacity">0.45</property>
+                                                                                            </object>
+                                                                                        </property>
+                                                                                    </object>
+                                                                                </child>
+                                                                                <child>
+                                                                                    <object class="GtkStackPage">
+                                                                                        <property name="name">pic_a</property>
+                                                                                        <property name="child">
+                                                                                            <object class="GtkPicture" id="big_cover_pic_a">
+                                                                                                <property name="hexpand">true</property>
+                                                                                                <property name="vexpand">true</property>
+                                                                                                <property name="can-shrink">true</property>
+                                                                                                <property name="content-fit">cover</property>
+                                                                                            </object>
+                                                                                        </property>
+                                                                                    </object>
+                                                                                </child>
+                                                                                <child>
+                                                                                    <object class="GtkStackPage">
+                                                                                        <property name="name">pic_b</property>
+                                                                                        <property name="child">
+                                                                                            <object class="GtkPicture" id="big_cover_pic_b">
+                                                                                                <property name="hexpand">true</property>
+                                                                                                <property name="vexpand">true</property>
+                                                                                                <property name="can-shrink">true</property>
+                                                                                                <property name="content-fit">cover</property>
+                                                                                            </object>
+                                                                                        </property>
+                                                                                    </object>
+                                                                                </child>
+                                                                            </object>
+                                                                        </child>
                                                                     </object>
                                                                 </child>
                                                             </object>
@@ -224,12 +275,14 @@
                                                         <child>
                                                             <object class="GtkBox">
                                                                 <property name="orientation">vertical</property>
-                                                                <property name="spacing">6</property>
+                                                                <property name="spacing">4</property>
                                                                 <property name="halign">center</property>
+                                                                <property name="width-request">340</property>
                                                                 <child>
                                                                     <object class="GtkLabel" id="big_title_label">
-                                                                        <property name="halign">center</property>
-                                                                        <property name="max-width-chars">28</property>
+                                                                        <property name="halign">start</property>
+                                                                        <property name="xalign">0</property>
+                                                                        <property name="max-width-chars">22</property>
                                                                         <property name="ellipsize">end</property>
                                                                         <style>
                                                                             <class name="lyrics-big-title" />
@@ -237,13 +290,55 @@
                                                                     </object>
                                                                 </child>
                                                                 <child>
-                                                                    <object class="GtkLabel" id="big_meta_label">
-                                                                        <property name="halign">center</property>
-                                                                        <property name="max-width-chars">36</property>
-                                                                        <property name="ellipsize">end</property>
-                                                                        <style>
-                                                                            <class name="lyrics-big-meta" />
-                                                                        </style>
+                                                                    <object class="GtkBox">
+                                                                        <property name="orientation">horizontal</property>
+                                                                        <property name="halign">start</property>
+                                                                        <property name="valign">center</property>
+                                                                        <property name="spacing">2</property>
+                                                                        <child>
+                                                                            <object class="GtkButton" id="big_artist_btn">
+                                                                                <property name="focus-on-click">false</property>
+                                                                                <property name="tooltip-text" translatable="yes">View Artist</property>
+                                                                                <signal name="clicked" handler="artist_clicked_cb" swapped="true" />
+                                                                                <style>
+                                                                                    <class name="flat" />
+                                                                                    <class name="lyrics-meta-link-btn" />
+                                                                                </style>
+                                                                                <child>
+                                                                                    <object class="GtkLabel" id="big_artist_label">
+                                                                                        <property name="xalign">0</property>
+                                                                                        <property name="max-width-chars">18</property>
+                                                                                        <property name="ellipsize">end</property>
+                                                                                    </object>
+                                                                                </child>
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkLabel" id="big_meta_sep">
+                                                                                <property name="label">·</property>
+                                                                                <style>
+                                                                                    <class name="lyrics-big-meta" />
+                                                                                </style>
+                                                                            </object>
+                                                                        </child>
+                                                                        <child>
+                                                                            <object class="GtkButton" id="big_album_btn">
+                                                                                <property name="focus-on-click">false</property>
+                                                                                <property name="tooltip-text" translatable="yes">View Album</property>
+                                                                                <signal name="clicked" handler="cover_clicked_cb" swapped="true" />
+                                                                                <style>
+                                                                                    <class name="flat" />
+                                                                                    <class name="lyrics-meta-link-btn" />
+                                                                                </style>
+                                                                                <child>
+                                                                                    <object class="GtkLabel" id="big_album_label">
+                                                                                        <property name="xalign">0</property>
+                                                                                        <property name="max-width-chars">18</property>
+                                                                                        <property name="ellipsize">end</property>
+                                                                                    </object>
+                                                                                </child>
+                                                                            </object>
+                                                                        </child>
                                                                     </object>
                                                                 </child>
                                                             </object>
@@ -389,32 +484,38 @@
                                                         <property name="hexpand">true</property>
                                                         <property name="vexpand">true</property>
                                                         <child>
-                                                            <object class="GtkScrolledWindow" id="scroll_lyrics_win">
+                                                            <object class="LyricsFadeBin">
                                                                 <property name="hexpand">true</property>
                                                                 <property name="vexpand">true</property>
-                                                                <property name="hscrollbar-policy">never</property>
-                                                                <style>
-                                                                    <class name="lyrics-scroll" />
-                                                                </style>
-                                                                <child>
-                                                                    <object class="GtkViewport">
+                                                                <property name="child">
+                                                                    <object class="GtkScrolledWindow" id="scroll_lyrics_win">
+                                                                        <property name="hexpand">true</property>
+                                                                        <property name="vexpand">true</property>
+                                                                        <property name="hscrollbar-policy">never</property>
                                                                         <style>
-                                                                            <class name="lyrics-viewport" />
+                                                                            <class name="lyrics-scroll" />
                                                                         </style>
                                                                         <child>
-                                                                            <object class="GtkBox" id="lyrics_box">
-                                                                                <property name="orientation">vertical</property>
-                                                                                <property name="halign">fill</property>
-                                                                                <property name="hexpand">true</property>
-                                                                                <property name="spacing">6</property>
-                                                                                <property name="margin-top">180</property>
-                                                                                <property name="margin-bottom">220</property>
-                                                                                <property name="margin-start">28</property>
-                                                                                <property name="margin-end">28</property>
+                                                                            <object class="GtkViewport">
+                                                                                <style>
+                                                                                    <class name="lyrics-viewport" />
+                                                                                </style>
+                                                                                <child>
+                                                                                    <object class="GtkBox" id="lyrics_box">
+                                                                                        <property name="orientation">vertical</property>
+                                                                                        <property name="halign">fill</property>
+                                                                                        <property name="hexpand">true</property>
+                                                                                        <property name="spacing">10</property>
+                                                                                        <property name="margin-top">200</property>
+                                                                                        <property name="margin-bottom">240</property>
+                                                                                        <property name="margin-start">20</property>
+                                                                                        <property name="margin-end">36</property>
+                                                                                    </object>
+                                                                                </child>
                                                                             </object>
                                                                         </child>
                                                                     </object>
-                                                                </child>
+                                                                </property>
                                                             </object>
                                                         </child>
                                                         <child type="overlay">
@@ -440,32 +541,38 @@
                                                         <property name="hexpand">true</property>
                                                         <property name="vexpand">true</property>
                                                         <child>
-                                                            <object class="GtkScrolledWindow" id="comments_scroll">
+                                                            <object class="LyricsFadeBin">
                                                                 <property name="hexpand">true</property>
                                                                 <property name="vexpand">true</property>
-                                                                <property name="hscrollbar-policy">never</property>
-                                                                <style>
-                                                                    <class name="lyrics-scroll" />
-                                                                </style>
-                                                                <child>
-                                                                    <object class="GtkViewport">
+                                                                <property name="child">
+                                                                    <object class="GtkScrolledWindow" id="comments_scroll">
+                                                                        <property name="hexpand">true</property>
+                                                                        <property name="vexpand">true</property>
+                                                                        <property name="hscrollbar-policy">never</property>
                                                                         <style>
-                                                                            <class name="lyrics-viewport" />
+                                                                            <class name="lyrics-scroll" />
                                                                         </style>
                                                                         <child>
-                                                                            <object class="GtkBox" id="comments_box">
-                                                                                <property name="orientation">vertical</property>
-                                                                                <property name="halign">fill</property>
-                                                                                <property name="hexpand">true</property>
-                                                                                <property name="spacing">10</property>
-                                                                                <property name="margin-top">8</property>
-                                                                                <property name="margin-bottom">28</property>
-                                                                                <property name="margin-start">24</property>
-                                                                                <property name="margin-end">24</property>
+                                                                            <object class="GtkViewport">
+                                                                                <style>
+                                                                                    <class name="lyrics-viewport" />
+                                                                                </style>
+                                                                                <child>
+                                                                                    <object class="GtkBox" id="comments_box">
+                                                                                        <property name="orientation">vertical</property>
+                                                                                        <property name="halign">fill</property>
+                                                                                        <property name="hexpand">true</property>
+                                                                                        <property name="spacing">10</property>
+                                                                                        <property name="margin-top">24</property>
+                                                                                        <property name="margin-bottom">48</property>
+                                                                                        <property name="margin-start">24</property>
+                                                                                        <property name="margin-end">24</property>
+                                                                                    </object>
+                                                                                </child>
                                                                             </object>
                                                                         </child>
                                                                     </object>
-                                                                </child>
+                                                                </property>
                                                             </object>
                                                         </child>
                                                         <child type="overlay">
