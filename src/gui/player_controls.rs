@@ -231,13 +231,6 @@ impl PlayerControls {
                 rec.played_secs,
             ));
         }
-        sender
-            .send_blocking(Action::AddToast(gettext_f(
-                "Start playback [{name}] ...",
-                &[("name", &song_info.name)],
-            )))
-            .unwrap();
-
         let player = imp.player.get().unwrap();
         imp.prefetched_song_id.set(0);
         imp.last_progress_sec.set(u64::MAX);
