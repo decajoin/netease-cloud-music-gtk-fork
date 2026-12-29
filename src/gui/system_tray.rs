@@ -10,7 +10,10 @@ use gtk::gdk_pixbuf::{InterpType, Pixbuf};
 use ksni::{Icon, MenuItem, Tray, TrayService, menu::StandardItem};
 use log::*;
 use std::io::Cursor;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{
+    Arc, Mutex, OnceLock,
+    atomic::{AtomicU64, Ordering},
+};
 
 use crate::application::Action;
 
@@ -289,6 +292,8 @@ impl Tray for SystemTray {
 pub struct TrayHandle {
     state: Option<TrayState>,
     service: Option<ksni::Handle<SystemTray>>,
+    last_album_id: Arc<AtomicU64>,
+    cover_gen: Arc<AtomicU64>,
 }
 
 impl TrayHandle {
@@ -296,6 +301,8 @@ impl TrayHandle {
         Self {
             state: None,
             service: None,
+            last_album_id: Arc::new(AtomicU64::new(u64::MAX)),
+            cover_gen: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -337,8 +344,24 @@ impl TrayHandle {
         if let Some(state) = &self.state {
             state.set_song_title(title);
             state.set_song_artist(artist);
-            state.set_cover_icon_data(load_cover_icon_data(album_id));
             self.refresh();
+
+            // 同专辑切歌无需重新编码 PNG；跨专辑切歌放后台线程转 PNG，避免阻塞 GTK 主线程
+            if self.last_album_id.swap(album_id, Ordering::Relaxed) != album_id {
+                let req_gen = self.cover_gen.fetch_add(1, Ordering::Relaxed) + 1;
+                let cover_gen = self.cover_gen.clone();
+                let state_bg = state.clone();
+                let service_bg = self.service.clone();
+                std::thread::spawn(move || {
+                    let png = load_cover_icon_data(album_id);
+                    if cover_gen.load(Ordering::Relaxed) == req_gen {
+                        state_bg.set_cover_icon_data(png);
+                        if let Some(service) = service_bg {
+                            service.update(|_| {});
+                        }
+                    }
+                });
+            }
         }
     }
 

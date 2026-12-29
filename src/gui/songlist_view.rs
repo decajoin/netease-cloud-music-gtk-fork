@@ -8,7 +8,11 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{CompositeTemplate, gdk, glib, *};
 
-use crate::{application::Action, gui::songlist_row::SonglistRow};
+use crate::{
+    application::Action,
+    gui::songlist_row::SonglistRow,
+    utils::{LruCache, decode_texture_async},
+};
 use async_channel::Sender;
 use glib::{
     ParamSpec, ParamSpecBoolean, ParamSpecInt, RustClosure, SendWeakRef, SignalHandlerId, Value,
@@ -25,6 +29,12 @@ use std::{
 };
 
 static SONGLIST_CSS_ONCE: Once = Once::new();
+
+// 跨所有歌曲列表页共享的全局 LRU 缩略图纹理缓存（600 条 ≈ 15MB），切页/重开千首歌单秒级命中
+thread_local! {
+    static GLOBAL_THUMB_CACHE: RefCell<LruCache<PathBuf, gdk::Texture>> =
+        RefCell::new(LruCache::new(600));
+}
 
 pub fn ensure_songlist_css() {
     SONGLIST_CSS_ONCE.call_once(|| {
@@ -567,6 +577,32 @@ impl SongListView {
         store.splice(store.n_items(), 0, &items);
     }
 
+    fn finish_row_thumb_decode(&self, path: PathBuf) {
+        let view_weak = self.downgrade();
+        let path_cb = path.clone();
+        decode_texture_async(path, 80, 80, move |texture| {
+            let Some(view) = view_weak.upgrade() else {
+                return;
+            };
+            let waiters = view
+                .imp()
+                .pending_thumbs
+                .borrow_mut()
+                .remove(&path_cb)
+                .unwrap_or_default();
+            if let Some(texture) = texture {
+                GLOBAL_THUMB_CACHE.with(|c| c.borrow_mut().insert(path_cb.clone(), texture.clone()));
+                for w in waiters {
+                    if let Some(r) = w.upgrade() {
+                        if r.matches_cover_path(&path_cb) {
+                            r.set_cover_texture(&texture);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     fn request_row_thumb(
         &self,
         row: SonglistRow,
@@ -574,29 +610,27 @@ impl SongListView {
         path: PathBuf,
         sender: &Sender<Action>,
     ) {
-        let imp = self.imp();
-        if let Some(texture) = imp.thumb_cache.borrow().get(&path) {
-            row.set_cover_texture(texture);
+        if let Some(texture) = GLOBAL_THUMB_CACHE.with(|c| c.borrow_mut().get(&path).cloned()) {
+            row.set_cover_texture(&texture);
             return;
-        }
-        if path.exists() {
-            if let Ok(texture) = gdk::Texture::from_filename(&path) {
-                if imp.thumb_cache.borrow().len() < 400 {
-                    imp.thumb_cache.borrow_mut().insert(path, texture.clone());
-                }
-                row.set_cover_texture(&texture);
-                return;
-            }
         }
 
+        let imp = self.imp();
         row.set_cover_placeholder();
-        let mut pending = imp.pending_thumbs.borrow_mut();
-        if let Some(waiters) = pending.get_mut(&path) {
-            waiters.push(SendWeakRef::from(row.downgrade()));
+        {
+            let mut pending = imp.pending_thumbs.borrow_mut();
+            if let Some(waiters) = pending.get_mut(&path) {
+                waiters.push(SendWeakRef::from(row.downgrade()));
+                return;
+            }
+            pending.insert(path.clone(), vec![SendWeakRef::from(row.downgrade())]);
+        }
+
+        // 磁盘已有缓存：走后台线程池解码，滚动千首歌单时不阻塞主线程
+        if path.exists() {
+            self.finish_row_thumb_decode(path);
             return;
         }
-        pending.insert(path.clone(), vec![SendWeakRef::from(row.downgrade())]);
-        drop(pending);
 
         let view_weak = SendWeakRef::from(self.downgrade());
         let path_cb = path.clone();
@@ -607,27 +641,7 @@ impl SongListView {
             80,
             Some(Arc::new(move |_| {
                 if let Some(view) = view_weak.upgrade() {
-                    let waiters = view
-                        .imp()
-                        .pending_thumbs
-                        .borrow_mut()
-                        .remove(&path_cb)
-                        .unwrap_or_default();
-                    if let Ok(texture) = gdk::Texture::from_filename(&path_cb) {
-                        if view.imp().thumb_cache.borrow().len() < 400 {
-                            view.imp()
-                                .thumb_cache
-                                .borrow_mut()
-                                .insert(path_cb.clone(), texture.clone());
-                        }
-                        for w in waiters {
-                            if let Some(r) = w.upgrade() {
-                                if r.matches_cover_path(&path_cb) {
-                                    r.set_cover_texture(&texture);
-                                }
-                            }
-                        }
-                    }
+                    view.finish_row_thumb_decode(path_cb.clone());
                 }
             })),
         ));
@@ -811,7 +825,6 @@ mod imp {
         pub not_ignore_grey: Cell<bool>,
         pub bound_rows: RefCell<Vec<glib::WeakRef<SonglistRow>>>,
         pub pending_thumbs: RefCell<HashMap<PathBuf, Vec<SendWeakRef<SonglistRow>>>>,
-        pub thumb_cache: RefCell<HashMap<PathBuf, gdk::Texture>>,
 
         pub no_act_like: Cell<bool>,
         pub no_act_album: Cell<bool>,
