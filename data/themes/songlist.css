@@ -8,19 +8,33 @@
 @define-color accent_color #f25c61;
 @define-color accent_fg_color #ffffff;
 
-*:focus-visible {
+:root {
+    --accent-bg-color: #e5484d;
+    --accent-color: #f25c61;
+    --accent-fg-color: #ffffff;
+}
+
+/* Scope focus-visible strictly to interactive controls; never match window.csd or scrollbars */
+button:focus:focus-visible,
+row:focus:focus-visible,
+flowbox > flowboxchild:focus:focus-visible,
+checkbutton:focus:focus-visible,
+switch:focus:focus-visible,
+scale:focus:focus-visible,
+entry:focus:focus-visible {
     outline-color: alpha(#e5484d, 0.42);
     outline-width: 1.5px;
     outline-offset: -2px;
 }
 
-headerbar.app-header-bar *:focus-visible {
+headerbar.app-header-bar button:focus:focus-visible,
+headerbar.app-header-bar menubutton > button:focus:focus-visible {
     outline-color: alpha(@theme_fg_color, 0.30);
     outline-width: 1px;
     outline-offset: -1px;
 }
 
-button.my-entry-card:focus-visible {
+button.my-entry-card:focus:focus-visible {
     outline-color: alpha(#e5484d, 0.52);
     outline-offset: 0px;
 }
