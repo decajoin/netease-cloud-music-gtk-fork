@@ -13,8 +13,9 @@ use crate::{
 use adw::{ActionRow, prelude::ActionRowExt, subclass::prelude::BinImpl};
 use async_channel::Sender;
 use gettextrs::gettext;
-use glib::SendWeakRef;
-use gtk::{CompositeTemplate, gdk, glib, prelude::*, subclass::prelude::*, *};
+use gio::Settings;
+use glib::{SendWeakRef, clone};
+use gtk::{CompositeTemplate, gdk, gio, glib, prelude::*, subclass::prelude::*, *};
 use ncm_api::{SongInfo, TopList};
 use once_cell::sync::OnceCell;
 use std::{
@@ -45,9 +46,22 @@ impl TopListView {
         self.imp().sender.set(sender).unwrap();
     }
 
+    pub fn refresh_background(&self) {
+        let imp = self.imp();
+        let Some(settings) = imp.settings.get() else {
+            return;
+        };
+        let opacity = settings.double("custom-bg-opacity").clamp(0.0, 1.0);
+        imp.ambient_picture.set_opacity(opacity);
+    }
+
     fn apply_cover_from_file(&self, path: &Path) {
+        let imp = self.imp();
         if let Ok(texture) = gdk::Texture::from_filename(path) {
-            self.imp().cover_image.set_paintable(Some(&texture));
+            imp.cover_image.set_paintable(Some(&texture));
+        }
+        if let Some(blurred) = make_blurred_ambient_texture(path) {
+            imp.ambient_picture.set_paintable(Some(&blurred));
         }
     }
 
@@ -97,6 +111,7 @@ impl TopListView {
 
     pub fn update_songs_list(&self, sis: &[SongInfo], likes: &[bool]) {
         let imp = self.imp();
+        imp.loading_spinner.set_spinning(false);
 
         imp.playlist.replace(Clone::clone(&sis).to_vec());
         imp.num_label.get().set_label(&gettext_f(
@@ -150,6 +165,8 @@ mod imp {
         #[template_child]
         pub sidebar: TemplateChild<ListBox>,
         #[template_child]
+        pub ambient_picture: TemplateChild<Picture>,
+        #[template_child]
         pub cover_image: TemplateChild<Image>,
         #[template_child]
         pub title_label: TemplateChild<Label>,
@@ -164,10 +181,13 @@ mod imp {
 
         #[template_child]
         pub songs_list: TemplateChild<SongListView>,
+        #[template_child]
+        pub loading_spinner: TemplateChild<Spinner>,
 
         pub playlist: Rc<RefCell<Vec<SongInfo>>>,
         pub data: OnceCell<Vec<TopList>>,
         pub sender: OnceCell<Sender<Action>>,
+        pub settings: OnceCell<Settings>,
 
         pub subscribed: Cell<bool>,
         pub active_toplist_id: Cell<u64>,
@@ -233,6 +253,7 @@ mod imp {
             let songs_list = self.songs_list.get();
             songs_list.set_property("no-act-remove", true);
             songs_list.clear_list();
+            self.loading_spinner.set_spinning(true);
 
             let data = self.data.get().unwrap();
             if let Some(info) = data.get(index as usize) {
@@ -251,6 +272,8 @@ mod imp {
                 } else if !info.cover.is_empty() {
                     self.cover_image
                         .set_icon_name(Some("audio-x-generic-symbolic"));
+                    self.ambient_picture
+                        .set_paintable(Option::<&gdk::Texture>::None);
                     let view_weak = SendWeakRef::from(self.obj().downgrade());
                     let path_cb = path.clone();
                     let _ = sender.send_blocking(Action::DownloadImage(
@@ -281,9 +304,24 @@ mod imp {
 
     impl ObjectImpl for TopListView {
         fn constructed(&self) {
+            let obj = self.obj();
             self.parent_constructed();
             ensure_songlist_css();
             setup_ellipsis_tooltip(&self.title_label.get());
+
+            let settings = Settings::new(crate::APP_ID);
+            settings.connect_changed(
+                Some("custom-bg-opacity"),
+                clone!(
+                    #[weak(rename_to = view)]
+                    obj,
+                    move |_, _| {
+                        view.refresh_background();
+                    }
+                ),
+            );
+            let _ = self.settings.set(settings);
+            obj.refresh_background();
         }
     }
     impl WidgetImpl for TopListView {}
