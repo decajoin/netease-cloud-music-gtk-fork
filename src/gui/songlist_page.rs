@@ -59,7 +59,13 @@ impl SonglistPage {
             return;
         };
         let opacity = settings.double("custom-bg-opacity").clamp(0.0, 1.0);
-        imp.ambient_picture.set_opacity(opacity);
+        let effective_opacity = if adw::StyleManager::default().is_dark() {
+            opacity
+        } else {
+            // 浅色模式下将封面氛围柔化为低饱和粉彩浅晕染，避免深红/纯黑封面抢夺深色文字可读性
+            opacity * 0.42
+        };
+        imp.ambient_picture.set_opacity(effective_opacity);
         imp.custom_bg_picture
             .set_paintable(Option::<&gdk::Texture>::None);
         imp.custom_bg_box.set_visible(false);
@@ -675,6 +681,13 @@ mod imp {
                     }
                 ),
             );
+            adw::StyleManager::default().connect_dark_notify(clone!(
+                #[weak(rename_to = page)]
+                obj,
+                move |_| {
+                    page.refresh_background();
+                }
+            ));
             let _ = self.settings.set(settings);
             obj.refresh_background();
 

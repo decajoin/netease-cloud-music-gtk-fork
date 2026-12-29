@@ -114,3 +114,34 @@ flowboxchild:hover .grid-cover-play-badge,
 .songlist_grid_page gridview > child:hover {
     background-color: alpha(@theme_fg_color, 0.06);
 }
+
+window.app-theme-light button.discover-more-btn {
+    background-color: rgba(255, 255, 255, 0.78);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.94) 0%,
+        rgba(255, 255, 255, 0.74) 100%
+    );
+    border: 1px solid rgba(15, 23, 42, 0.09);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    opacity: 0.94;
+}
+
+window.app-theme-light button.discover-more-btn:hover {
+    background-color: rgba(255, 255, 255, 0.94);
+    border-color: rgba(15, 23, 42, 0.15);
+    opacity: 1.0;
+}
+
+window.app-theme-light .grid-cover-box {
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+
+window.app-theme-light flowboxchild:hover .grid-cover-box,
+window.app-theme-light .songlist_grid_page gridview > child:hover .grid-cover-box {
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+}
+
+window.app-theme-light .discover-banner-frame {
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+}

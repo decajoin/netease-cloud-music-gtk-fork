@@ -483,6 +483,32 @@ impl NeteaseCloudMusicGtk4Window {
             })
             .build();
 
+        let sync_theme_class = |win: &Self, is_dark: bool| {
+            if is_dark {
+                win.remove_css_class("app-theme-light");
+                win.add_css_class("app-theme-dark");
+            } else {
+                win.remove_css_class("app-theme-dark");
+                win.add_css_class("app-theme-light");
+            }
+        };
+        sync_theme_class(self, style.is_dark());
+        style.connect_dark_notify(clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |mgr| {
+                let is_dark = mgr.is_dark();
+                if is_dark {
+                    win.remove_css_class("app-theme-light");
+                    win.add_css_class("app-theme-dark");
+                } else {
+                    win.remove_css_class("app-theme-dark");
+                    win.add_css_class("app-theme-light");
+                }
+                win.refresh_window_backdrop();
+            }
+        ));
+
         self.settings()
             .bind("exit-switch", self, "hide-on-close")
             .flags(SettingsBindFlags::DEFAULT)

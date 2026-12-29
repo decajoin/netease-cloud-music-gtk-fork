@@ -130,12 +130,15 @@ mod imp_fluid {
             if w <= 1.0 || h <= 1.0 {
                 return;
             }
+            let rect = graphene::Rect::new(0.0, 0.0, w, h);
+            // 无论全局是浅色还是深色模式，沉浸歌词页始终保持深邃暗色底布，避免低透明度下透出纯白窗口底色
+            snapshot.append_color(&rgba([0.075, 0.078, 0.095], 1.0), &rect);
+
             let intensity = self.intensity.get().clamp(0.0, 1.0);
             if intensity <= 0.004 {
                 return;
             }
 
-            let rect = graphene::Rect::new(0.0, 0.0, w, h);
             let morph_t = widget.current_morph_progress();
             let (blobs, _glow) = widget.interpolated_colors(morph_t);
             let phase = self.phase.get() as f32;
@@ -260,6 +263,37 @@ mod imp_fluid {
                     &stops,
                 );
             }
+
+            // 4. 自适应压暗保护：暗封面几乎不动，高饱和亮红/纯白封面自动温和压沉 15%~34%，
+            //    确保纯白歌词、呼吸三点与顶底栏在任意封面下都清晰高级、不刺眼。
+            let avg_luma = (0..3)
+                .map(|i| {
+                    let c = blobs[i];
+                    0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+                })
+                .sum::<f32>()
+                / 3.0;
+            let avg_chroma = (0..3)
+                .map(|i| {
+                    let c = blobs[i];
+                    c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2])
+                })
+                .sum::<f32>()
+                / 3.0;
+            let luma_boost = ((avg_luma - 0.22).max(0.0) * 0.56).min(0.28);
+            let chroma_boost = ((avg_chroma - 0.36).max(0.0) * 0.32).min(0.14);
+            let dim_alpha = (0.06 + luma_boost + chroma_boost).clamp(0.06, 0.40);
+            snapshot.append_linear_gradient(
+                &rect,
+                &graphene::Point::new(0.0, 0.0),
+                &graphene::Point::new(0.0, h),
+                &[
+                    gsk::ColorStop::new(0.0, rgba([0.04, 0.04, 0.06], (dim_alpha * 1.18).min(0.46))),
+                    gsk::ColorStop::new(0.24, rgba([0.04, 0.04, 0.06], dim_alpha * 0.88)),
+                    gsk::ColorStop::new(0.76, rgba([0.04, 0.04, 0.06], dim_alpha * 0.92)),
+                    gsk::ColorStop::new(1.0, rgba([0.04, 0.04, 0.06], (dim_alpha * 1.24).min(0.50))),
+                ],
+            );
 
             snapshot.pop();
         }
@@ -1137,9 +1171,9 @@ mod imp_backdrop {
                 let scale = if is_dark {
                     if has_song { 0.88 } else { 0.55 }
                 } else if has_song {
-                    0.56
+                    0.42
                 } else {
-                    0.34
+                    0.26
                 };
                 let alpha_mul = (intensity.powf(0.80) as f32) * scale;
                 let max_dim = w.max(h);
@@ -1194,30 +1228,48 @@ mod imp_backdrop {
             };
 
             let draw_custom_layer = |snap: &Snapshot, tex: &gdk::Texture| {
-                // Visual opacity for custom wallpaper: full dynamic range 0..1 with gentle legibility scrim
-                let img_opacity = intensity.powf(0.88).clamp(0.0, 1.0);
-                snap.push_opacity(img_opacity);
-                draw_cover_texture(snap, tex, w, h, blur);
-                snap.pop();
+                if is_dark {
+                    // Dark mode: full wallpaper dynamic range with gentle dark legibility scrim
+                    let img_opacity = intensity.powf(0.88).clamp(0.0, 1.0);
+                    snap.push_opacity(img_opacity);
+                    draw_cover_texture(snap, tex, w, h, blur);
+                    snap.pop();
 
-                // Adaptive scrim keeps cards, titles & header legible across bright/dark wallpapers
-                let scrim_rgb = if is_dark {
-                    [0.08_f32, 0.08, 0.10]
+                    let scrim_rgb = [0.08_f32, 0.08, 0.10];
+                    let scrim_strength = (intensity as f32) * 0.34;
+                    snap.append_linear_gradient(
+                        &rect,
+                        &graphene::Point::new(0.0, 0.0),
+                        &graphene::Point::new(0.0, h),
+                        &[
+                            gsk::ColorStop::new(0.0, rgba(scrim_rgb, scrim_strength * 1.15)),
+                            gsk::ColorStop::new(0.18, rgba(scrim_rgb, scrim_strength * 0.72)),
+                            gsk::ColorStop::new(0.82, rgba(scrim_rgb, scrim_strength * 0.78)),
+                            gsk::ColorStop::new(1.0, rgba(scrim_rgb, scrim_strength * 1.25)),
+                        ],
+                    );
                 } else {
-                    [0.97_f32, 0.97, 0.98]
-                };
-                let scrim_strength = (intensity as f32) * if is_dark { 0.34 } else { 0.30 };
-                snap.append_linear_gradient(
-                    &rect,
-                    &graphene::Point::new(0.0, 0.0),
-                    &graphene::Point::new(0.0, h),
-                    &[
-                        gsk::ColorStop::new(0.0, rgba(scrim_rgb, scrim_strength * 1.15)),
-                        gsk::ColorStop::new(0.18, rgba(scrim_rgb, scrim_strength * 0.72)),
-                        gsk::ColorStop::new(0.82, rgba(scrim_rgb, scrim_strength * 0.78)),
-                        gsk::ColorStop::new(1.0, rgba(scrim_rgb, scrim_strength * 1.25)),
-                    ],
-                );
+                    // Light mode: high-readability frosted white veil so even dark wallpapers
+                    // render as an airy watercolor/ink wash with crisp dark typography
+                    let img_opacity = (intensity.powf(0.92) * 0.78).clamp(0.0, 0.78);
+                    snap.push_opacity(img_opacity);
+                    draw_cover_texture(snap, tex, w, h, blur);
+                    snap.pop();
+
+                    let scrim_rgb = [0.98_f32, 0.985, 0.995];
+                    let veil_scale = (0.14 + 0.86 * (intensity as f32).powf(0.42)).clamp(0.0, 1.0);
+                    snap.append_linear_gradient(
+                        &rect,
+                        &graphene::Point::new(0.0, 0.0),
+                        &graphene::Point::new(0.0, h),
+                        &[
+                            gsk::ColorStop::new(0.0, rgba(scrim_rgb, 0.78 * veil_scale)),
+                            gsk::ColorStop::new(0.18, rgba(scrim_rgb, 0.68 * veil_scale)),
+                            gsk::ColorStop::new(0.80, rgba(scrim_rgb, 0.70 * veil_scale)),
+                            gsk::ColorStop::new(1.0, rgba(scrim_rgb, 0.80 * veil_scale)),
+                        ],
+                    );
+                }
             };
 
             snapshot.push_clip(&rect);

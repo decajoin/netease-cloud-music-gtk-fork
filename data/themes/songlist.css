@@ -530,13 +530,13 @@ button.my-entry-card:active {
     font-weight: 700;
 }
 
-/* Immersive Playlist & Lyrics Page */
+/* Immersive Playlist & Lyrics Page (always dark immersive canvas with crisp white foreground) */
 .lyrics-ambient-scrim {
     background-image: linear-gradient(
         135deg,
-        alpha(@window_bg_color, 0.20) 0%,
-        alpha(@window_bg_color, 0.06) 48%,
-        alpha(@window_bg_color, 0.24) 100%
+        rgba(8, 8, 12, 0.22) 0%,
+        rgba(8, 8, 12, 0.08) 48%,
+        rgba(8, 8, 12, 0.28) 100%
     );
 }
 
@@ -1296,4 +1296,343 @@ row.playlist-picker-row:hover .playlist-picker-add-pill {
     border-color: alpha(#e5484d, 0.32);
     color: #e5484d;
     opacity: 1.0;
+}
+
+/* =========================================================================
+ * Immersive Lyrics Page: Always-Dark Canvas + Crisp White Foreground
+ * (Applies in both Light & Dark system modes; keeps Popovers following system)
+ * ========================================================================= */
+toolbarview.chrome-immersive headerbar.app-header-bar {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+toolbarview.chrome-immersive headerbar.app-header-bar button,
+toolbarview.chrome-immersive headerbar.app-header-bar menubutton > button,
+toolbarview.chrome-immersive headerbar.app-header-bar togglebutton,
+toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button {
+    color: rgba(255, 255, 255, 0.90);
+}
+
+toolbarview.chrome-immersive headerbar.app-header-bar button:hover,
+toolbarview.chrome-immersive headerbar.app-header-bar menubutton > button:hover,
+toolbarview.chrome-immersive headerbar.app-header-bar togglebutton:hover,
+toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button:hover {
+    background-color: rgba(255, 255, 255, 0.20);
+}
+
+toolbarview.chrome-immersive .lyrics-split-box {
+    color: #ffffff;
+}
+
+toolbarview.chrome-immersive button.lyrics-mode-pill {
+    color: rgba(255, 255, 255, 0.92);
+    background-color: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+toolbarview.chrome-immersive button.lyrics-mode-pill:hover {
+    background-color: rgba(255, 255, 255, 0.20);
+}
+
+toolbarview.chrome-immersive .lyrics-segment-box {
+    background-color: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.13);
+}
+
+toolbarview.chrome-immersive button.toggle.lyrics-segment-btn {
+    color: rgba(255, 255, 255, 0.78);
+}
+
+toolbarview.chrome-immersive button.toggle.lyrics-segment-btn:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+toolbarview.chrome-immersive button.toggle.lyrics-segment-btn:checked {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+toolbarview.chrome-immersive button.toggle.lyrics-segment-btn:checked:hover {
+    background-color: rgba(255, 255, 255, 0.28);
+}
+
+toolbarview.chrome-immersive button.lyrics-meta-link-btn {
+    color: rgba(255, 255, 255, 0.82);
+}
+
+toolbarview.chrome-immersive button.lyrics-meta-link-btn:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+toolbarview.chrome-immersive button.lyric-line-btn {
+    color: #ffffff;
+}
+
+toolbarview.chrome-immersive button.lyric-line-btn:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+toolbarview.chrome-immersive button.lyric-line-btn.lyric-active .lyric-main-text {
+    color: #ffffff;
+    text-shadow: 0 3px 22px rgba(255, 255, 255, 0.28);
+}
+
+toolbarview.chrome-immersive .comment-card {
+    background-color: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.10);
+    color: rgba(255, 255, 255, 0.94);
+}
+
+toolbarview.chrome-immersive .comment-card:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+}
+
+toolbarview.chrome-immersive .comment-card-hot {
+    background-color: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 120, 125, 0.34);
+}
+
+toolbarview.chrome-immersive .comment-reply-box {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+toolbarview.chrome-immersive listview.songlist-modern {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+toolbarview.chrome-immersive .song_row {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+toolbarview.chrome-immersive .song_row:hover {
+    background-color: rgba(255, 255, 255, 0.09);
+}
+
+toolbarview.chrome-immersive listview.songlist-modern > row:selected .song_row {
+    background-color: rgba(255, 255, 255, 0.13);
+}
+
+toolbarview.chrome-immersive .song_row.song-row-playing {
+    background-color: rgba(229, 72, 77, 0.20);
+}
+
+toolbarview.chrome-immersive .song_row.song-row-playing:hover {
+    background-color: rgba(229, 72, 77, 0.26);
+}
+
+toolbarview.chrome-immersive .song-cover-box {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+toolbarview.chrome-immersive button.song-row-hover-btn {
+    color: rgba(255, 255, 255, 0.88);
+}
+
+toolbarview.chrome-immersive button.song-row-hover-btn:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+toolbarview.chrome-immersive .song-badge-unavail {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+toolbarview.chrome-immersive .song-list-header {
+    color: rgba(255, 255, 255, 0.80);
+    border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+toolbarview.chrome-immersive scrollbar > range > trough > slider {
+    background-color: rgba(255, 255, 255, 0.28);
+}
+
+toolbarview.chrome-immersive scrollbar > range > trough > slider:hover {
+    background-color: rgba(255, 255, 255, 0.48);
+}
+
+toolbarview.chrome-immersive .player-dock {
+    background-color: rgba(12, 12, 16, 0.34);
+    border-top: 1px solid rgba(255, 255, 255, 0.11);
+    color: rgba(255, 255, 255, 0.92);
+}
+
+toolbarview.chrome-immersive .player-dock button:not(.player-play-btn):not(.liked):not(.active),
+toolbarview.chrome-immersive .player-dock menubutton:not(.muted) > button,
+toolbarview.chrome-immersive .player-dock togglebutton:not(:checked) {
+    color: rgba(255, 255, 255, 0.88);
+}
+
+toolbarview.chrome-immersive button.song-like-btn.liked {
+    color: #ff565b;
+    opacity: 1.0;
+}
+
+toolbarview.chrome-immersive button.song-like-btn:hover {
+    color: #ff565b;
+    opacity: 1.0;
+}
+
+toolbarview.chrome-immersive .player-dock button:not(.player-play-btn):hover,
+toolbarview.chrome-immersive .player-dock menubutton > button:hover,
+toolbarview.chrome-immersive .player-dock togglebutton:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+}
+
+toolbarview.chrome-immersive .player-dock scale.player-seek-scale > trough {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+
+toolbarview.chrome-immersive .player-dock .player-cover-box {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Keep popovers (volume, playback mode, main/user menus) following the global theme */
+toolbarview.chrome-immersive popover {
+    color: @window_fg_color;
+}
+
+toolbarview.chrome-immersive popover button,
+toolbarview.chrome-immersive popover label {
+    color: inherit;
+}
+
+toolbarview.chrome-immersive popover button.volume-mute-btn.muted,
+toolbarview.chrome-immersive popover .volume-percent-label.muted,
+toolbarview.chrome-immersive popover button.modern-menu-item.active,
+toolbarview.chrome-immersive popover button.user-logout-btn {
+    color: #e5484d;
+}
+
+/* =========================================================================
+ * Light Mode Frosted White Glass Refinement (macOS / Apple Music Light)
+ * ========================================================================= */
+window.app-theme-light button.my-entry-card {
+    background-color: rgba(255, 255, 255, 0.78);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.92) 0%,
+        rgba(255, 255, 255, 0.72) 100%
+    );
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+window.app-theme-light button.my-entry-card:hover {
+    background-color: rgba(255, 255, 255, 0.92);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.98) 0%,
+        rgba(255, 255, 255, 0.86) 100%
+    );
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 1.0);
+}
+
+window.app-theme-light button.my-entry-card:active {
+    background-color: rgba(246, 248, 252, 0.94);
+}
+
+window.app-theme-light toolbarview.chrome-browsing-top headerbar.app-header-bar viewswitcher button:checked {
+    background-color: rgba(255, 255, 255, 0.82);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.09), inset 0 0 0 1px rgba(15, 23, 42, 0.07);
+}
+
+window.app-theme-light toolbarview.chrome-browsing-bottom .player-dock,
+window.app-theme-light .player-dock {
+    background-color: rgba(255, 255, 255, 0.82);
+    border-top: 1px solid rgba(15, 23, 42, 0.09);
+    box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.05);
+}
+
+window.app-theme-light toolbarview.chrome-immersive .player-dock {
+    background-color: rgba(12, 12, 16, 0.34);
+    border-top: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: none;
+}
+
+window.app-theme-light toolbarview.chrome-bottom-immersive .player-dock {
+    background-color: rgba(255, 255, 255, 0.78);
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.05);
+}
+
+window.app-theme-light scrolledwindow.toplist-sidebar-scroll {
+    background-color: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+
+window.app-theme-light list.toplist-sidebar > row:hover {
+    background-color: rgba(15, 23, 42, 0.05);
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05);
+}
+
+window.app-theme-light list.toplist-sidebar > row:selected {
+    background-color: rgba(255, 255, 255, 0.92);
+    background-image: linear-gradient(
+        90deg,
+        rgba(229, 72, 77, 0.16) 0%,
+        rgba(229, 72, 77, 0.04) 100%
+    );
+    box-shadow: inset 0 0 0 1px rgba(229, 72, 77, 0.28), 0 4px 12px rgba(15, 23, 42, 0.07);
+}
+
+window.app-theme-light list.toplist-sidebar > row:selected:hover {
+    background-color: rgba(255, 255, 255, 0.98);
+    background-image: linear-gradient(
+        90deg,
+        rgba(229, 72, 77, 0.22) 0%,
+        rgba(229, 72, 77, 0.07) 100%
+    );
+}
+
+window.app-theme-light .hero-ambient-scrim {
+    background-image: linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.56) 0%,
+        rgba(255, 255, 255, 0.88) 62%,
+        @window_bg_color 100%
+    );
+}
+
+window.app-theme-light entry.hero-search-entry {
+    background-color: rgba(255, 255, 255, 0.72);
+    border-color: rgba(15, 23, 42, 0.10);
+}
+
+window.app-theme-light entry.hero-search-entry:focus-within {
+    background-color: rgba(255, 255, 255, 0.94);
+}
+
+window.app-theme-light button.hero-secondary-btn:not(.liked) {
+    background-color: rgba(255, 255, 255, 0.74);
+    border-color: rgba(15, 23, 42, 0.09);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+window.app-theme-light button.hero-secondary-btn:not(.liked):hover {
+    background-color: rgba(255, 255, 255, 0.94);
+    border-color: rgba(15, 23, 42, 0.14);
+}
+
+window.app-theme-light popover.background > contents,
+window.app-theme-light popover.volume-popover > contents,
+window.app-theme-light popover.modern-menu-popover > contents {
+    background-color: rgba(255, 255, 255, 0.96);
+    border-color: rgba(15, 23, 42, 0.10);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+}
+
+window.app-theme-light popover.background > arrow {
+    background-color: rgba(255, 255, 255, 0.96);
+    border-color: rgba(15, 23, 42, 0.10);
 }

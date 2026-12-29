@@ -57,9 +57,15 @@ impl TopListView {
         let bg_path = settings.string("custom-bg-path");
         let has_wallpaper = !bg_path.is_empty() && Path::new(bg_path.as_str()).is_file();
         let opacity = settings.double("custom-bg-opacity").clamp(0.0, 1.0);
+        let is_dark = adw::StyleManager::default().is_dark();
         // When a custom global wallpaper is active, keep the right pane clean and let the wallpaper shine through
         imp.ambient_box.set_visible(!has_wallpaper && opacity > 0.004);
-        imp.ambient_picture.set_opacity((opacity * 0.62).clamp(0.0, 0.52));
+        let ambient_opacity = if is_dark {
+            (opacity * 0.62).clamp(0.0, 0.52)
+        } else {
+            (opacity * 0.28).clamp(0.0, 0.24)
+        };
+        imp.ambient_picture.set_opacity(ambient_opacity);
     }
 
     fn apply_cover_from_file(&self, path: &Path) {
@@ -333,6 +339,13 @@ mod imp {
                     ),
                 );
             }
+            adw::StyleManager::default().connect_dark_notify(clone!(
+                #[weak(rename_to = view)]
+                obj,
+                move |_| {
+                    view.refresh_background();
+                }
+            ));
             let _ = self.settings.set(settings);
             obj.refresh_background();
         }
