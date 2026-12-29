@@ -1009,6 +1009,13 @@ menubutton.header-user-btn.has-avatar > button {
     min-width: 32px;
     min-height: 32px;
     border-radius: 999px;
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+}
+
+menubutton.header-user-btn.has-avatar > button:hover {
+    background-color: alpha(@theme_fg_color, 0.10);
 }
 
 avatar.header-user-avatar {
@@ -1308,24 +1315,40 @@ toolbarview.chrome-immersive headerbar.app-header-bar {
 
 toolbarview.chrome-immersive headerbar.app-header-bar button,
 toolbarview.chrome-immersive headerbar.app-header-bar menubutton > button,
-toolbarview.chrome-immersive headerbar.app-header-bar togglebutton,
-toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button {
+toolbarview.chrome-immersive headerbar.app-header-bar togglebutton {
     color: rgba(255, 255, 255, 0.90);
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
 }
 
 toolbarview.chrome-immersive headerbar.app-header-bar button:hover,
 toolbarview.chrome-immersive headerbar.app-header-bar menubutton > button:hover,
 toolbarview.chrome-immersive headerbar.app-header-bar togglebutton:hover,
-toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button:hover {
+toolbarview.chrome-immersive headerbar.app-header-bar togglebutton:checked {
     background-color: rgba(255, 255, 255, 0.14);
 }
 
-toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button {
-    background-color: rgba(255, 255, 255, 0.10);
+/* Window controls: keep outer button transparent; style only the inner circular image */
+toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button,
+toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button:hover,
+toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button:active {
+    color: rgba(255, 255, 255, 0.90);
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
 }
 
-toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button:hover {
-    background-color: rgba(255, 255, 255, 0.20);
+toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button > image {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button:hover > image {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+toolbarview.chrome-immersive headerbar.app-header-bar windowcontrols > button:active > image {
+    background-color: rgba(255, 255, 255, 0.30);
 }
 
 toolbarview.chrome-immersive .lyrics-split-box {
