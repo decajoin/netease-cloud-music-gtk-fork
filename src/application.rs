@@ -12,6 +12,7 @@ use ncm_api::{
 use once_cell::sync::{Lazy, OnceCell};
 use std::{
     cell::RefCell,
+    collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
@@ -246,6 +247,8 @@ mod imp {
         pub receiver: RefCell<Option<Receiver<Action>>>,
         pub unikey: Arc<RwLock<String>>,
         pub ncmapi: RefCell<Option<NcmClient>>,
+        pub download_tx: OnceCell<Sender<(String, PathBuf, u16, u16)>>,
+        pub download_waiters: RefCell<HashMap<PathBuf, Vec<ActionCallback<()>>>>,
     }
 
     #[glib::object_subclass]
@@ -259,6 +262,8 @@ mod imp {
             let window = OnceCell::new();
             let unikey = Arc::new(RwLock::new(String::new()));
             let ncmapi = RefCell::new(None);
+            let download_tx = OnceCell::new();
+            let download_waiters = RefCell::new(HashMap::new());
 
             Self {
                 window,
@@ -266,6 +271,8 @@ mod imp {
                 receiver,
                 unikey,
                 ncmapi,
+                download_tx,
+                download_waiters,
             }
         }
     }
@@ -363,6 +370,71 @@ impl NeteaseCloudMusicGtk4Application {
             window.imp().tray_handle.borrow_mut().stop();
         }
         self.quit();
+    }
+
+    fn enqueue_image_download(
+        &self,
+        url: String,
+        path: PathBuf,
+        width: u16,
+        height: u16,
+        callback: Option<ActionCallback<()>>,
+    ) {
+        const IMAGE_DOWNLOAD_CONCURRENCY: usize = 8;
+        let imp = self.imp();
+
+        let tx = imp.download_tx.get_or_init(|| {
+            let (tx, rx) = unbounded::<(String, PathBuf, u16, u16)>();
+            for _ in 0..IMAGE_DOWNLOAD_CONCURRENCY {
+                let rx = rx.clone();
+                let app_weak = self.downgrade();
+                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
+                    while let Ok((url, path, w, h)) = rx.recv().await {
+                        let Some(app) = app_weak.upgrade() else {
+                            break;
+                        };
+                        let client = app.imp().ncmapi.borrow().clone();
+                        let ok = if let Some(ncmapi) = client {
+                            ncmapi.client.download_img(url, path.clone(), w, h).await.is_ok()
+                        } else {
+                            false
+                        };
+                        if let Some(app) = app_weak.upgrade() {
+                            let waiters = app
+                                .imp()
+                                .download_waiters
+                                .borrow_mut()
+                                .remove(&path)
+                                .unwrap_or_default();
+                            if ok {
+                                for cb in waiters {
+                                    cb(());
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+            tx
+        });
+
+        // 同一路径正在下载时直接合并回调，避免重复发起 HTTP 请求
+        {
+            let mut waiters_map = imp.download_waiters.borrow_mut();
+            if let Some(list) = waiters_map.get_mut(&path) {
+                if let Some(cb) = callback {
+                    list.push(cb);
+                }
+                return;
+            }
+            let mut list = Vec::new();
+            if let Some(cb) = callback {
+                list.push(cb);
+            }
+            waiters_map.insert(path.clone(), list);
+        }
+
+        let _ = tx.try_send((url, path, width, height));
     }
 
     fn init_ncmapi(&self, cli: NcmClient) -> NcmClient {
@@ -683,18 +755,7 @@ impl NeteaseCloudMusicGtk4Application {
                 });
             }
             Action::DownloadImage(url, path, width, height, callback) => {
-                MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
-                    if ncmapi
-                        .client
-                        .download_img(url, path, width, height)
-                        .await
-                        .is_ok()
-                    {
-                        if let Some(cb) = callback {
-                            cb(());
-                        }
-                    }
-                });
+                self.enqueue_image_download(url, path, width, height, callback);
             }
             Action::SetupTopPicks(song_list) => {
                 window.setup_top_picks(song_list);

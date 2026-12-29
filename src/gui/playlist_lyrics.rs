@@ -79,6 +79,14 @@ pub(crate) fn group_lyrics_by_timestamp(lyrics: &[(u64, String)]) -> Vec<LyricGr
     groups
 }
 
+/// 计算歌词高亮样式受影响的邻域下标范围（±4 行），使切句更新从 O(N) 降为 O(1)。
+pub(crate) fn lyric_neighbor_range(center: usize, len: usize) -> std::ops::Range<usize> {
+    if len == 0 {
+        return 0..0;
+    }
+    center.saturating_sub(4)..(center.saturating_add(5)).min(len)
+}
+
 /// 查找当前播放时间（毫秒）对应的高亮歌词组下标。
 pub(crate) fn find_active_group_index(groups: &[LyricGroup], time_ms: u64) -> Option<usize> {
     if groups.is_empty() {
@@ -720,15 +728,25 @@ impl PlayListLyricsPage {
 
     fn apply_active_index(&self, idx: usize, should_scroll: bool) {
         let imp = self.imp();
-        imp.last_active.replace(Some(idx));
+        let prev = imp.last_active.replace(Some(idx));
         let buttons = imp.lyric_buttons.borrow();
-        // 按距当前演唱句的行距设置自然透明度衰减，上下边缘自动隐入背景且不染脏底色
-        for (i, btn) in buttons.iter().enumerate() {
+        let len = buttons.len();
+
+        // 仅清理上一句附近 ±4 行，再写入新句附近 ±4 行，避免 O(N) 全表样式重算
+        if let Some(old_idx) = prev {
+            for i in lyric_neighbor_range(old_idx, len) {
+                let btn = &buttons[i];
+                btn.remove_css_class("lyric-active");
+                btn.remove_css_class("lyric-near");
+                btn.remove_css_class("lyric-mid");
+            }
+        }
+        for i in lyric_neighbor_range(idx, len) {
+            let btn = &buttons[i];
             btn.remove_css_class("lyric-active");
             btn.remove_css_class("lyric-near");
             btn.remove_css_class("lyric-mid");
-            let dist = i.abs_diff(idx);
-            match dist {
+            match i.abs_diff(idx) {
                 0 => btn.add_css_class("lyric-active"),
                 1..=2 => btn.add_css_class("lyric-near"),
                 3..=4 => btn.add_css_class("lyric-mid"),
@@ -1016,7 +1034,18 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::{find_active_group_index, format_compact_count, group_lyrics_by_timestamp};
+    use super::{
+        find_active_group_index, format_compact_count, group_lyrics_by_timestamp,
+        lyric_neighbor_range,
+    };
+
+    #[test]
+    fn test_lyric_neighbor_range() {
+        assert_eq!(lyric_neighbor_range(0, 0), 0..0);
+        assert_eq!(lyric_neighbor_range(0, 20), 0..5);
+        assert_eq!(lyric_neighbor_range(6, 20), 2..11);
+        assert_eq!(lyric_neighbor_range(18, 20), 14..20);
+    }
 
     #[test]
     fn test_format_compact_count() {
