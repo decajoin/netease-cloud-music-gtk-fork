@@ -3,10 +3,7 @@
 // Copyright (C) 2022 gmg137 <gmg137 AT live.com>
 // Distributed under terms of the GPL-3.0-or-later license.
 //
-use crate::{
-    application::Action,
-    model::{ImageDownloadImpl, UserMenuChild},
-};
+use crate::{application::Action, model::UserMenuChild};
 use adw::*;
 use async_channel::Sender;
 use gettextrs::gettext;
@@ -174,9 +171,13 @@ impl UserMenus {
         self.refresh_button.set_visible(true);
     }
 
-    pub fn set_user_avatar(&self, url: String, path: PathBuf) {
+    pub fn set_user_avatar_texture(&self, texture: &gtk::gdk::Texture) {
+        self.avatar.set_custom_image(Some(texture));
+    }
+
+    pub fn clear_user_avatar(&self) {
         self.avatar
-            .set_from_net(url, path, (50, 50), self.sender.get().unwrap());
+            .set_custom_image(Option::<&gtk::gdk::Paintable>::None);
     }
 
     pub fn set_user_name(&self, name: String) {

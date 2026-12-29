@@ -35,6 +35,9 @@
                             <object class="GtkMenuButton" id="user_button">
                                 <property name="icon-name">avatar-default-symbolic</property>
                                 <property name="menu-model">user_menu</property>
+                                <style>
+                                    <class name="header-user-btn" />
+                                </style>
                             </object>
                         </child>
                         <child type="end">
@@ -156,47 +159,18 @@
                                                                                 <property name="name">my_no_login</property>
                                                                                 <property name="child">
                                                                                     <object class="AdwStatusPage">
+                                                                                        <property name="icon-name">folder-music-symbolic</property>
+                                                                                        <property name="title" translatable="yes">Not yet logged</property>
+                                                                                        <property name="description" translatable="yes">Login to view and manage your private music collection</property>
                                                                                         <child>
-                                                                                            <object class="GtkGrid">
-                                                                                                <property name="can_focus">False</property>
+                                                                                            <object class="GtkButton">
+                                                                                                <property name="label" translatable="yes">Login</property>
                                                                                                 <property name="halign">center</property>
-                                                                                                <property name="valign">center</property>
-                                                                                                <property name="margin-bottom">100</property>
-                                                                                                <property name="orientation">vertical</property>
-                                                                                                <child>
-                                                                                                    <object class="GtkImage">
-                                                                                                        <property name="visible">True</property>
-                                                                                                        <property name="can_focus">False</property>
-                                                                                                        <property name="opacity">0.36862745098039218</property>
-                                                                                                        <property name="halign">center</property>
-                                                                                                        <property name="pixel_size">128</property>
-                                                                                                        <property name="icon_name">action-unavailable-symbolic</property>
-                                                                                                    </object>
-                                                                                                </child>
-                                                                                                <child>
-                                                                                                    <object class="GtkLabel">
-                                                                                                        <property name="visible">True</property>
-                                                                                                        <property name="can_focus">False</property>
-                                                                                                        <property name="opacity">0.37</property>
-                                                                                                        <property name="halign">center</property>
-                                                                                                        <property name="label" translatable="yes">Not yet logged</property>
-                                                                                                        <attributes>
-                                                                                                            <attribute name="size" value="17000" />
-                                                                                                        </attributes>
-                                                                                                    </object>
-                                                                                                </child>
-                                                                                                <child>
-                                                                                                    <object class="GtkLabel">
-                                                                                                        <property name="visible">True</property>
-                                                                                                        <property name="can_focus">False</property>
-                                                                                                        <property name="opacity">0.37</property>
-                                                                                                        <property name="halign">center</property>
-                                                                                                        <property name="label" translatable="yes">Login to view and manage your private music collection</property>
-                                                                                                        <attributes>
-                                                                                                            <attribute name="size" value="12000" />
-                                                                                                        </attributes>
-                                                                                                    </object>
-                                                                                                </child>
+                                                                                                <property name="focus-on-click">false</property>
+                                                                                                <signal name="clicked" handler="login_prompt_clicked_cb" swapped="true" />
+                                                                                                <style>
+                                                                                                    <class name="hero-play-btn" />
+                                                                                                </style>
                                                                                             </object>
                                                                                         </child>
                                                                                     </object>
@@ -313,42 +287,229 @@
         <!-- </section> -->
     </menu>
     <object class="GtkPopover" id="search_popover">
+        <property name="autohide">true</property>
+        <property name="has-arrow">true</property>
+        <style>
+            <class name="modern-menu-popover" />
+        </style>
         <child>
             <object class="GtkBox">
                 <property name="orientation">vertical</property>
+                <property name="spacing">2</property>
                 <child>
-                    <object class="GtkCheckButton" id="song">
-                        <property name="label" translatable="yes">Songs</property>
-                        <property name="active">true</property>
-                        <signal name="toggled" handler="search_song_cb" swapped="true" />
+                    <object class="GtkButton" id="song">
+                        <property name="focusable">false</property>
+                        <property name="focus-on-click">false</property>
+                        <signal name="clicked" handler="search_song_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="modern-menu-item" />
+                            <class name="active" />
+                        </style>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">10</property>
+                                <property name="valign">center</property>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">audio-x-generic-symbolic</property>
+                                        <property name="pixel-size">15</property>
+                                        <style>
+                                            <class name="modern-menu-icon" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Songs</property>
+                                        <property name="xalign">0</property>
+                                        <property name="hexpand">true</property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">object-select-symbolic</property>
+                                        <property name="pixel-size">14</property>
+                                        <style>
+                                            <class name="modern-menu-check" />
+                                        </style>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
                     </object>
                 </child>
                 <child>
-                    <object class="GtkCheckButton" id="singer">
-                        <property name="label" translatable="yes">Singer</property>
-                        <property name="group">song</property>
-                        <signal name="toggled" handler="search_singer_cb" swapped="true" />
+                    <object class="GtkButton" id="singer">
+                        <property name="focusable">false</property>
+                        <property name="focus-on-click">false</property>
+                        <signal name="clicked" handler="search_singer_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="modern-menu-item" />
+                        </style>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">10</property>
+                                <property name="valign">center</property>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">avatar-default-symbolic</property>
+                                        <property name="pixel-size">15</property>
+                                        <style>
+                                            <class name="modern-menu-icon" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Singer</property>
+                                        <property name="xalign">0</property>
+                                        <property name="hexpand">true</property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">object-select-symbolic</property>
+                                        <property name="pixel-size">14</property>
+                                        <style>
+                                            <class name="modern-menu-check" />
+                                        </style>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
                     </object>
                 </child>
                 <child>
-                    <object class="GtkCheckButton" id="album">
-                        <property name="label" translatable="yes">Album</property>
-                        <property name="group">song</property>
-                        <signal name="toggled" handler="search_album_cb" swapped="true" />
+                    <object class="GtkButton" id="album">
+                        <property name="focusable">false</property>
+                        <property name="focus-on-click">false</property>
+                        <signal name="clicked" handler="search_album_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="modern-menu-item" />
+                        </style>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">10</property>
+                                <property name="valign">center</property>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">media-optical-cd-audio-symbolic</property>
+                                        <property name="pixel-size">15</property>
+                                        <style>
+                                            <class name="modern-menu-icon" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Album</property>
+                                        <property name="xalign">0</property>
+                                        <property name="hexpand">true</property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">object-select-symbolic</property>
+                                        <property name="pixel-size">14</property>
+                                        <style>
+                                            <class name="modern-menu-check" />
+                                        </style>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
                     </object>
                 </child>
                 <child>
-                    <object class="GtkCheckButton" id="lyrics">
-                        <property name="label" translatable="yes">Lyrics</property>
-                        <property name="group">song</property>
-                        <signal name="toggled" handler="search_lyrics_cb" swapped="true" />
+                    <object class="GtkButton" id="lyrics">
+                        <property name="focusable">false</property>
+                        <property name="focus-on-click">false</property>
+                        <signal name="clicked" handler="search_lyrics_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="modern-menu-item" />
+                        </style>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">10</property>
+                                <property name="valign">center</property>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">format-justify-left-symbolic</property>
+                                        <property name="pixel-size">15</property>
+                                        <style>
+                                            <class name="modern-menu-icon" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Lyrics</property>
+                                        <property name="xalign">0</property>
+                                        <property name="hexpand">true</property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">object-select-symbolic</property>
+                                        <property name="pixel-size">14</property>
+                                        <style>
+                                            <class name="modern-menu-check" />
+                                        </style>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
                     </object>
                 </child>
                 <child>
-                    <object class="GtkCheckButton" id="songlist">
-                        <property name="label" translatable="yes">Song List</property>
-                        <property name="group">song</property>
-                        <signal name="toggled" handler="search_songlist_cb" swapped="true" />
+                    <object class="GtkButton" id="songlist">
+                        <property name="focusable">false</property>
+                        <property name="focus-on-click">false</property>
+                        <signal name="clicked" handler="search_songlist_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="modern-menu-item" />
+                        </style>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">10</property>
+                                <property name="valign">center</property>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">view-list-symbolic</property>
+                                        <property name="pixel-size">15</property>
+                                        <style>
+                                            <class name="modern-menu-icon" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Song List</property>
+                                        <property name="xalign">0</property>
+                                        <property name="hexpand">true</property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">object-select-symbolic</property>
+                                        <property name="pixel-size">14</property>
+                                        <style>
+                                            <class name="modern-menu-check" />
+                                        </style>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
                     </object>
                 </child>
             </object>

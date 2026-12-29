@@ -1249,15 +1249,25 @@ impl PlayerControls {
 
     fn sync_loops_state(&self, value: LoopsState) {
         let imp = self.imp();
-        let (switch, icon_name) = match value {
-            LoopsState::Shuffle => (imp.shuffle_button.get(), "media-playlist-shuffle-symbolic"),
-            LoopsState::None => (imp.none_button.get(), "media-playlist-consecutive-symbolic"),
-            LoopsState::Track => (imp.one_button.get(), "media-playlist-repeat-song-symbolic"),
-            LoopsState::Playlist => (imp.loop_button.get(), "media-playlist-repeat-symbolic"),
+        let icon_name = match value {
+            LoopsState::Shuffle => "media-playlist-shuffle-symbolic",
+            LoopsState::None => "media-playlist-consecutive-symbolic",
+            LoopsState::Track => "media-playlist-repeat-song-symbolic",
+            LoopsState::Playlist => "media-playlist-repeat-symbolic",
         };
         imp.repeat_image.set_icon_name(Some(icon_name));
-        if !switch.is_active() {
-            switch.set_active(true);
+
+        for (btn, state) in [
+            (imp.none_button.get(), LoopsState::None),
+            (imp.one_button.get(), LoopsState::Track),
+            (imp.loop_button.get(), LoopsState::Playlist),
+            (imp.shuffle_button.get(), LoopsState::Shuffle),
+        ] {
+            if state == value {
+                btn.add_css_class("active");
+            } else {
+                btn.remove_css_class("active");
+            }
         }
 
         if let Some(mpris) = imp.mpris.get() {
@@ -1410,13 +1420,13 @@ mod imp {
         #[template_child]
         pub repeat_image: TemplateChild<Image>,
         #[template_child(id = "none")]
-        pub none_button: TemplateChild<CheckButton>,
+        pub none_button: TemplateChild<Button>,
         #[template_child(id = "one")]
-        pub one_button: TemplateChild<CheckButton>,
+        pub one_button: TemplateChild<Button>,
         #[template_child(id = "loop")]
-        pub loop_button: TemplateChild<CheckButton>,
+        pub loop_button: TemplateChild<Button>,
         #[template_child(id = "shuffle")]
-        pub shuffle_button: TemplateChild<CheckButton>,
+        pub shuffle_button: TemplateChild<Button>,
         #[template_child(id = "fm_trash_button")]
         pub fm_trash_button: TemplateChild<Button>,
         #[template_child(id = "moved_button")]
@@ -1663,37 +1673,25 @@ mod imp {
         }
 
         #[template_callback]
-        fn repeat_none_cb(&self, button: CheckButton) {
-            if !button.is_active() {
-                return;
-            }
+        fn repeat_none_cb(&self) {
             self.obj().set_loops(LoopsState::None);
             self.repeat_menu_button.popdown();
         }
 
         #[template_callback]
-        fn repeat_one_cb(&self, button: CheckButton) {
-            if !button.is_active() {
-                return;
-            }
+        fn repeat_one_cb(&self) {
             self.obj().set_loops(LoopsState::Track);
             self.repeat_menu_button.popdown();
         }
 
         #[template_callback]
-        fn repeat_loop_cb(&self, button: CheckButton) {
-            if !button.is_active() {
-                return;
-            }
+        fn repeat_loop_cb(&self) {
             self.obj().set_loops(LoopsState::Playlist);
             self.repeat_menu_button.popdown();
         }
 
         #[template_callback]
-        fn repeat_shuffle_cb(&self, button: CheckButton) {
-            if !button.is_active() {
-                return;
-            }
+        fn repeat_shuffle_cb(&self) {
             self.obj().set_loops(LoopsState::Shuffle);
             self.repeat_menu_button.popdown();
         }

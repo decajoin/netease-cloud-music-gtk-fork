@@ -194,8 +194,13 @@
                                         <child>
                                             <object class="GtkScale" id="bg_opacity_scale">
                                                 <property name="valign">center</property>
-                                                <property name="width-request">150</property>
+                                                <property name="width-request">156</property>
                                                 <property name="draw-value">False</property>
+                                                <property name="focusable">False</property>
+                                                <property name="round-digits">-1</property>
+                                                <style>
+                                                    <class name="player-seek-scale" />
+                                                </style>
                                                 <property name="adjustment">
                                                     <object class="GtkAdjustment" id="bg_opacity_adjustment">
                                                         <property name="lower">0.0</property>

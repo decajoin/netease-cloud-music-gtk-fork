@@ -834,6 +834,67 @@ button.volume-mute-btn.muted {
     opacity: 1.0;
 }
 
+/* Modern unified menu popovers (repeat mode & search type) */
+popover.modern-menu-popover > contents {
+    padding: 6px;
+    border-radius: 14px;
+    border: 1px solid alpha(@theme_fg_color, 0.10);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+}
+
+button.modern-menu-item {
+    min-height: 34px;
+    min-width: 144px;
+    padding: 4px 10px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+button.modern-menu-item:hover {
+    background-color: alpha(@theme_fg_color, 0.08);
+}
+
+button.modern-menu-item.active {
+    background-color: alpha(#e5484d, 0.14);
+    color: #e5484d;
+    font-weight: 600;
+}
+
+button.modern-menu-item.active:hover {
+    background-color: alpha(#e5484d, 0.20);
+}
+
+button.modern-menu-item .modern-menu-icon {
+    opacity: 0.78;
+}
+
+button.modern-menu-item.active .modern-menu-icon {
+    opacity: 1.0;
+}
+
+button.modern-menu-item .modern-menu-check {
+    opacity: 0.0;
+    transition: opacity 120ms ease;
+}
+
+button.modern-menu-item.active .modern-menu-check {
+    opacity: 1.0;
+}
+
+/* HeaderBar logged-in circular user avatar */
+menubutton.header-user-btn.has-avatar > button {
+    padding: 3px;
+    min-width: 32px;
+    min-height: 32px;
+    border-radius: 999px;
+}
+
+avatar.header-user-avatar {
+    border-radius: 999px;
+}
+
 /* Toplist sidebar styling */
 .toplist-sidebar-scroll {
     border-right: 1px solid alpha(@theme_fg_color, 0.06);

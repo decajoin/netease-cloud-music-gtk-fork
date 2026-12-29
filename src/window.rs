@@ -57,6 +57,16 @@ mod imp {
         pub search_entry: TemplateChild<SearchEntry>,
         #[template_child]
         pub search_menu: TemplateChild<MenuButton>,
+        #[template_child(id = "song")]
+        pub search_song_btn: TemplateChild<Button>,
+        #[template_child(id = "singer")]
+        pub search_singer_btn: TemplateChild<Button>,
+        #[template_child(id = "album")]
+        pub search_album_btn: TemplateChild<Button>,
+        #[template_child(id = "lyrics")]
+        pub search_lyrics_btn: TemplateChild<Button>,
+        #[template_child(id = "songlist")]
+        pub search_songlist_btn: TemplateChild<Button>,
         #[template_child]
         pub primary_menu_button: TemplateChild<MenuButton>,
         #[template_child]
@@ -500,7 +510,15 @@ impl NeteaseCloudMusicGtk4Window {
     }
 
     pub fn logout(&self) {
-        self.imp().clear_user_info();
+        let imp = self.imp();
+        imp.clear_user_info();
+        if let Some(user_menus) = imp.user_menus.get() {
+            user_menus.clear_user_avatar();
+        }
+        let user_button = imp.user_button.get();
+        user_button.set_icon_name("avatar-default-symbolic");
+        user_button.remove_css_class("has-avatar");
+        user_button.set_tooltip_text(None);
     }
 
     pub fn get_song_likes(&self, sis: &[SongInfo]) -> Vec<bool> {
@@ -565,22 +583,64 @@ impl NeteaseCloudMusicGtk4Window {
     }
 
     pub fn switch_user_menu_to_user(&self, login_info: LoginInfo, _menu: UserMenuChild) {
-        let popover = self.imp().popover_menu.get().unwrap();
-        let user_menus = self.imp().user_menus.get().unwrap();
+        let imp = self.imp();
+        let popover = imp.popover_menu.get().unwrap();
+        let user_menus = imp.user_menus.get().unwrap();
         user_menus.switch_menu(UserMenuChild::User, popover);
-        if login_info.vip_type == 0 {
-            user_menus.set_user_name(login_info.nickname);
+        let display_name = if login_info.vip_type == 0 {
+            login_info.nickname
         } else {
-            user_menus.set_user_name(format!("👑{}", login_info.nickname));
+            format!("👑{}", login_info.nickname)
+        };
+        user_menus.set_user_name(display_name.clone());
+        imp.user_button.set_tooltip_text(Some(&display_name));
+    }
+
+    fn apply_avatar_texture(&self, texture: &gtk::gdk::Texture) {
+        let imp = self.imp();
+        if let Some(user_menus) = imp.user_menus.get() {
+            user_menus.set_user_avatar_texture(texture);
         }
+        let user_button = imp.user_button.get();
+        let avatar = adw::Avatar::new(26, None, false);
+        avatar.set_halign(Align::Center);
+        avatar.set_valign(Align::Center);
+        avatar.set_custom_image(Some(texture));
+        avatar.add_css_class("header-user-avatar");
+        user_button.set_child(Some(&avatar));
+        user_button.add_css_class("has-avatar");
     }
 
     pub fn set_avatar(&self, url: String, path: PathBuf) {
-        self.imp()
-            .user_menus
-            .get()
-            .unwrap()
-            .set_user_avatar(url, path);
+        let mut need_download = true;
+        if let Ok(texture) = gtk::gdk::Texture::from_filename(&path) {
+            self.apply_avatar_texture(&texture);
+            if texture.width() >= 100 && texture.height() >= 100 {
+                need_download = false;
+            } else {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+        if !need_download {
+            return;
+        }
+        if let Some(sender) = self.imp().sender.get() {
+            let win_weak = glib::SendWeakRef::from(self.downgrade());
+            let path_cb = path.clone();
+            let _ = sender.send_blocking(Action::DownloadImage(
+                url,
+                path,
+                128,
+                128,
+                Some(Arc::new(move |_| {
+                    if let Some(win) = win_weak.upgrade() {
+                        if let Ok(texture) = gtk::gdk::Texture::from_filename(&path_cb) {
+                            win.apply_avatar_texture(&texture);
+                        }
+                    }
+                })),
+            ));
+        }
     }
 
     pub fn add_toast(&self, mes: String) {
@@ -1963,54 +2023,55 @@ impl NeteaseCloudMusicGtk4Window {
         }
     }
 
-    #[template_callback]
-    fn search_song_cb(&self, check: CheckButton) {
-        if !check.is_active() {
-            return;
+    fn set_active_search_type(&self, search_type: SearchType, label: &str) {
+        let imp = self.imp();
+        imp.search_menu.set_label(label);
+        for (btn, st) in [
+            (imp.search_song_btn.get(), SearchType::Song),
+            (imp.search_singer_btn.get(), SearchType::Singer),
+            (imp.search_album_btn.get(), SearchType::Album),
+            (imp.search_lyrics_btn.get(), SearchType::Lyrics),
+            (imp.search_songlist_btn.get(), SearchType::SongList),
+        ] {
+            if st == search_type {
+                btn.add_css_class("active");
+            } else {
+                btn.remove_css_class("active");
+            }
         }
-        let menu = self.imp().search_menu.get();
-        menu.set_label(&check.label().unwrap());
-        self.set_property("search-type", SearchType::Song);
+        self.set_property("search-type", search_type);
+        imp.search_menu.popdown();
+        imp.search_entry.grab_focus();
     }
 
     #[template_callback]
-    fn search_singer_cb(&self, check: CheckButton) {
-        if !check.is_active() {
-            return;
-        }
-        let menu = self.imp().search_menu.get();
-        menu.set_label(&check.label().unwrap());
-        self.set_property("search-type", SearchType::Singer);
+    fn login_prompt_clicked_cb(&self) {
+        self.imp().user_button.popup();
     }
 
     #[template_callback]
-    fn search_album_cb(&self, check: CheckButton) {
-        if !check.is_active() {
-            return;
-        }
-        let menu = self.imp().search_menu.get();
-        menu.set_label(&check.label().unwrap());
-        self.set_property("search-type", SearchType::Album);
+    fn search_song_cb(&self) {
+        self.set_active_search_type(SearchType::Song, &gettext("Songs"));
     }
 
     #[template_callback]
-    fn search_lyrics_cb(&self, check: CheckButton) {
-        if !check.is_active() {
-            return;
-        }
-        let menu = self.imp().search_menu.get();
-        menu.set_label(&check.label().unwrap());
-        self.set_property("search-type", SearchType::Lyrics);
+    fn search_singer_cb(&self) {
+        self.set_active_search_type(SearchType::Singer, &gettext("Singer"));
     }
 
     #[template_callback]
-    fn search_songlist_cb(&self, check: CheckButton) {
-        if !check.is_active() {
-            return;
-        }
-        let menu = self.imp().search_menu.get();
-        menu.set_label(&check.label().unwrap());
-        self.set_property("search-type", SearchType::SongList);
+    fn search_album_cb(&self) {
+        self.set_active_search_type(SearchType::Album, &gettext("Album"));
+    }
+
+    #[template_callback]
+    fn search_lyrics_cb(&self) {
+        self.set_active_search_type(SearchType::Lyrics, &gettext("Lyrics"));
+    }
+
+    #[template_callback]
+    fn search_songlist_cb(&self) {
+        self.set_active_search_type(SearchType::SongList, &gettext("Song List"));
     }
 
     #[template_callback]

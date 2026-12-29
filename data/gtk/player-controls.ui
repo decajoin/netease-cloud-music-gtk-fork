@@ -377,35 +377,187 @@
         </child>
     </object>
     <object class="GtkPopover" id="repeat_popover">
+        <property name="position">top</property>
+        <property name="autohide">true</property>
+        <property name="has-arrow">true</property>
+        <style>
+            <class name="modern-menu-popover" />
+        </style>
         <child>
             <object class="GtkBox">
                 <property name="orientation">vertical</property>
+                <property name="spacing">2</property>
                 <child>
-                    <object class="GtkCheckButton" id="none">
-                        <property name="label" translatable="yes">Shuffle/Repeat Off</property>
-                        <property name="active">true</property>
-                        <signal name="toggled" handler="repeat_none_cb" swapped="true" />
+                    <object class="GtkButton" id="none">
+                        <property name="focusable">false</property>
+                        <property name="focus-on-click">false</property>
+                        <signal name="clicked" handler="repeat_none_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="modern-menu-item" />
+                            <class name="active" />
+                        </style>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">10</property>
+                                <property name="valign">center</property>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">media-playlist-consecutive-symbolic</property>
+                                        <property name="pixel-size">15</property>
+                                        <style>
+                                            <class name="modern-menu-icon" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Shuffle/Repeat Off</property>
+                                        <property name="xalign">0</property>
+                                        <property name="hexpand">true</property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">object-select-symbolic</property>
+                                        <property name="pixel-size">14</property>
+                                        <style>
+                                            <class name="modern-menu-check" />
+                                        </style>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
                     </object>
                 </child>
                 <child>
-                    <object class="GtkCheckButton" id="one">
-                        <property name="label" translatable="yes">Repeat Song</property>
-                        <property name="group">none</property>
-                        <signal name="toggled" handler="repeat_one_cb" swapped="true" />
+                    <object class="GtkButton" id="one">
+                        <property name="focusable">false</property>
+                        <property name="focus-on-click">false</property>
+                        <signal name="clicked" handler="repeat_one_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="modern-menu-item" />
+                        </style>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">10</property>
+                                <property name="valign">center</property>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">media-playlist-repeat-song-symbolic</property>
+                                        <property name="pixel-size">15</property>
+                                        <style>
+                                            <class name="modern-menu-icon" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Repeat Song</property>
+                                        <property name="xalign">0</property>
+                                        <property name="hexpand">true</property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">object-select-symbolic</property>
+                                        <property name="pixel-size">14</property>
+                                        <style>
+                                            <class name="modern-menu-check" />
+                                        </style>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
                     </object>
                 </child>
                 <child>
-                    <object class="GtkCheckButton" id="loop">
-                        <property name="label" translatable="yes">Repeat All</property>
-                        <property name="group">none</property>
-                        <signal name="toggled" handler="repeat_loop_cb" swapped="true" />
+                    <object class="GtkButton" id="loop">
+                        <property name="focusable">false</property>
+                        <property name="focus-on-click">false</property>
+                        <signal name="clicked" handler="repeat_loop_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="modern-menu-item" />
+                        </style>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">10</property>
+                                <property name="valign">center</property>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">media-playlist-repeat-symbolic</property>
+                                        <property name="pixel-size">15</property>
+                                        <style>
+                                            <class name="modern-menu-icon" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Repeat All</property>
+                                        <property name="xalign">0</property>
+                                        <property name="hexpand">true</property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">object-select-symbolic</property>
+                                        <property name="pixel-size">14</property>
+                                        <style>
+                                            <class name="modern-menu-check" />
+                                        </style>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
                     </object>
                 </child>
                 <child>
-                    <object class="GtkCheckButton" id="shuffle">
-                        <property name="label" translatable="yes">Shuffle</property>
-                        <property name="group">none</property>
-                        <signal name="toggled" handler="repeat_shuffle_cb" swapped="true" />
+                    <object class="GtkButton" id="shuffle">
+                        <property name="focusable">false</property>
+                        <property name="focus-on-click">false</property>
+                        <signal name="clicked" handler="repeat_shuffle_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="modern-menu-item" />
+                        </style>
+                        <child>
+                            <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">10</property>
+                                <property name="valign">center</property>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">media-playlist-shuffle-symbolic</property>
+                                        <property name="pixel-size">15</property>
+                                        <style>
+                                            <class name="modern-menu-icon" />
+                                        </style>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Shuffle</property>
+                                        <property name="xalign">0</property>
+                                        <property name="hexpand">true</property>
+                                    </object>
+                                </child>
+                                <child>
+                                    <object class="GtkImage">
+                                        <property name="icon-name">object-select-symbolic</property>
+                                        <property name="pixel-size">14</property>
+                                        <style>
+                                            <class name="modern-menu-check" />
+                                        </style>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
                     </object>
                 </child>
             </object>
