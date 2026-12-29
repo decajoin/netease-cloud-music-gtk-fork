@@ -240,6 +240,8 @@ impl PlayerControls {
 
         let player = imp.player.get().unwrap();
         imp.prefetched_song_id.set(0);
+        imp.last_progress_sec.set(u64::MAX);
+        imp.last_saved_minute.set(0);
         player.stop();
         player.set_uri(Some(&song_info.song_url));
         player.set_volume(self.property("volume"));
@@ -413,37 +415,34 @@ impl PlayerControls {
         seek_scale.set_value(msec as f64);
 
         let sec = msec / 10u64.pow(6);
-        let duration = format!("{:0>2}:{:0>2}", sec / 60, sec % 60);
-        imp.progress_time_label.get().set_label(&duration);
+        // 仅在秒数真正变化时更新进度标签，避免每秒 2 次无意义字符串分配与文本重排
+        if imp.last_progress_sec.replace(sec) != sec {
+            let duration = format!("{:0>2}:{:0>2}", sec / 60, sec % 60);
+            imp.progress_time_label.get().set_label(&duration);
+        }
 
-        // 定期保存播放进度（每60秒保存一次）
-        if sec > 0 && sec % 60 == 0 {
+        // 定期保存播放进度（每分钟仅异步保存 1 次，避免 500ms 回调造成同分钟双写与主线程阻塞）
+        let minute = sec / 60;
+        if minute > 0 && imp.last_saved_minute.get() != minute {
+            imp.last_saved_minute.set(minute);
             self.set_play_position(msec);
             self.save_playlist();
         }
 
+        // 按 MPRIS2 规范，正常播放期间仅更新内存 Position，不每 500ms 误广播 Seeked D-Bus 信号
         if let Some(mpris) = self.imp().mpris.get() {
             mpris.set_position(msec as i64);
-            crate::MAINCONTEXT.spawn_local_with_priority(
-                Priority::LOW,
-                clone!(
-                    #[weak]
-                    mpris,
-                    async move {
-                        mpris.seeked(msec as i64).await.ok();
-                    }
-                ),
-            );
+        }
+
+        // 仅在停留在歌词页时直接同步更新高亮，省去每 500ms 克隆 SongInfo 与 channel/异步调度开销
+        if let Some(win) = self
+            .root()
+            .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+        {
+            win.update_lyrics_timestamp(msec / 1000);
         }
 
         let sender = imp.sender.get().unwrap();
-        if let Some(si) = self.get_current_song() {
-            // 发送更新歌词
-            sender
-                .send_blocking(Action::UpdateLyrics(si, msec / 1000))
-                .unwrap();
-        }
-
         // 当剩余 5 秒内时提前获取下首歌曲的播放链接（防止无符号减法下溢和重复请求）。
         let duration: u64 = self.property("duration");
         if duration > 5 && duration.saturating_sub(sec) <= 5 {
@@ -944,11 +943,11 @@ impl PlayerControls {
 
     pub fn save_playlist(&self) {
         if let Ok(playlist) = self.imp().playlist.lock() {
-            playlist.save_to_file();
+            playlist.save_to_file_async();
         }
     }
 
-    // 保存当前播放状态（包括播放进度）
+    // 保存当前播放状态（包括播放进度）；程序退出时同步落盘确保不丢失
     pub fn save_current_state(&self) {
         // 先更新播放进度（如果 player 可用）
         if let Some(player) = self.imp().player.get() {
@@ -956,7 +955,9 @@ impl PlayerControls {
                 self.set_play_position(pos.useconds());
             }
         }
-        self.save_playlist();
+        if let Ok(playlist) = self.imp().playlist.lock() {
+            playlist.save_to_file();
+        }
     }
 
     pub fn set_play_position(&self, position: u64) {
@@ -1107,6 +1108,8 @@ impl PlayerControls {
         let imp = self.imp();
         let player = imp.player.get().unwrap();
         imp.prefetched_song_id.set(0);
+        imp.last_progress_sec.set(u64::MAX);
+        imp.last_saved_minute.set(0);
         player.stop();
 
         if let Some(mpris) = imp.mpris.get() {
@@ -1467,6 +1470,10 @@ mod imp {
         // 防止程序同步音量滑块时触发重入回调与 GStreamer 回声抖动
         pub updating_volume_ui: Cell<bool>,
         pub last_user_volume_change: Cell<Option<Instant>>,
+
+        // 避免每 500ms 重复刷新同一秒进度文本或同分钟重复保存播放列表
+        pub last_progress_sec: Cell<u64>,
+        pub last_saved_minute: Cell<u64>,
 
         // 听歌历史打卡状态追踪器（累计实际 Playing 时长，防止暂停/拖动虚增与重复上报）
         pub scrobble: RefCell<ScrobbleTracker>,

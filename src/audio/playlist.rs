@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::{OnceLock, mpsc};
 
 use crate::path::CONFIG;
 
@@ -59,6 +60,38 @@ fn atomic_write(path: &Path, data: &[u8]) -> std::io::Result<()> {
     fs::write(&tmp_path, data)?;
     fs::rename(&tmp_path, path)?;
     Ok(())
+}
+
+fn write_playlist_snapshot(data: &PlayListData) {
+    match serde_json::to_vec(data) {
+        Ok(bytes) => {
+            if let Err(e) = atomic_write(&playlist_file_path(), &bytes) {
+                warn!("保存播放列表失败: {e:?}");
+            }
+        }
+        Err(e) => {
+            warn!("序列化播放列表数据失败: {e:?}");
+        }
+    }
+}
+
+fn async_playlist_writer() -> &'static mpsc::Sender<PlayListData> {
+    static WRITER: OnceLock<mpsc::Sender<PlayListData>> = OnceLock::new();
+    WRITER.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<PlayListData>();
+        let _ = std::thread::Builder::new()
+            .name("ncm-playlist-save".to_string())
+            .spawn(move || {
+                while let Ok(mut latest) = rx.recv() {
+                    // 合并短时间内的连续保存请求，仅落盘最新一份快照
+                    while let Ok(newer) = rx.try_recv() {
+                        latest = newer;
+                    }
+                    write_playlist_snapshot(&latest);
+                }
+            });
+        tx
+    })
 }
 
 #[derive(Debug)]
@@ -161,9 +194,8 @@ impl PlayList {
         }
     }
 
-    // 保存播放列表到文件
-    pub fn save_to_file(&self) {
-        let data = PlayListData {
+    fn snapshot(&self) -> PlayListData {
+        PlayListData {
             list: self.list.clone(),
             shuffle: self.shuffle.clone(),
             loops: self.loops.to_string(),
@@ -171,17 +203,19 @@ impl PlayList {
             position: self.position,
             play_position: self.play_position,
             current_song_id: self.current_song().map(|s| s.id).unwrap_or(0),
-        };
-        match serde_json::to_string_pretty(&data) {
-            Ok(json) => {
-                if let Err(e) = atomic_write(&playlist_file_path(), json.as_bytes()) {
-                    warn!("保存播放列表失败: {e:?}");
-                }
-            }
-            Err(e) => {
-                warn!("序列化播放列表数据失败: {e:?}");
-            }
         }
+    }
+
+    // 同步保存播放列表到文件（用于程序退出时确保落盘不丢进度）
+    pub fn save_to_file(&self) {
+        let data = self.snapshot();
+        write_playlist_snapshot(&data);
+    }
+
+    // 异步保存播放列表到文件（运行期切歌、改模式、定时保存均不阻塞 GTK 主线程）
+    pub fn save_to_file_async(&self) {
+        let data = self.snapshot();
+        let _ = async_playlist_writer().send(data);
     }
 
     // 获取播放进度（微秒）
