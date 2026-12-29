@@ -4,6 +4,8 @@
 // Distributed under terms of the GPL-3.0-or-later license.
 //
 
+use std::cell::{Cell, RefCell};
+
 use async_channel::Sender;
 use gtk::{CompositeTemplate, glib, prelude::*, subclass::prelude::*};
 use ncm_api::SongList;
@@ -37,19 +39,28 @@ impl MyPage {
     }
 
     fn setup_rec_grid(&self, song_list: Vec<SongList>) {
-        let sender = self.imp().sender.get().unwrap().clone();
-        let top_picks = self.imp().rec_grid.get();
+        let imp = self.imp();
+        let sender = imp.sender.get().unwrap().clone();
+        let top_picks = imp.rec_grid.get();
 
         SongListGridItem::box_update_songlist(top_picks.clone(), &song_list, 140, false, &sender);
+        imp.rec_list.replace(song_list);
 
-        top_picks.connect_child_activated(move |_, child| {
-            let index = child.index() as usize;
-            if let Some(sl) = song_list.get(index) {
-                sender
-                    .send_blocking(Action::ToSongListPage(sl.clone()))
-                    .unwrap();
-            }
-        });
+        if !imp.rec_connected.replace(true) {
+            let page_weak = self.downgrade();
+            top_picks.connect_child_activated(move |_, child| {
+                let Some(page) = page_weak.upgrade() else {
+                    return;
+                };
+                let index = child.index() as usize;
+                let sl = page.imp().rec_list.borrow().get(index).cloned();
+                if let Some(sl) = sl {
+                    if let Some(sender) = page.imp().sender.get() {
+                        let _ = sender.send_blocking(Action::ToSongListPage(sl));
+                    }
+                }
+            });
+        }
     }
 
     fn refresh_day_label(&self) {
@@ -80,6 +91,8 @@ mod imp {
         pub daily_rec_day_label: TemplateChild<gtk::Label>,
 
         pub sender: OnceCell<Sender<Action>>,
+        pub rec_list: RefCell<Vec<SongList>>,
+        pub rec_connected: Cell<bool>,
     }
 
     #[glib::object_subclass]

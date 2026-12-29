@@ -12,6 +12,9 @@
                 <property name="hexpand">true</property>
                 <property name="vexpand">true</property>
                 <property name="hscrollbar-policy">never</property>
+                <style>
+                    <class name="songlist-scroll" />
+                </style>
                 <child>
                     <object class="GtkViewport">
                         <property name="scroll-to-focus">true</property>
