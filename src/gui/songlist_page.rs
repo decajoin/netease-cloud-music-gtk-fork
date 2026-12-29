@@ -58,20 +58,10 @@ impl SonglistPage {
         let Some(settings) = imp.settings.get() else {
             return;
         };
-        let bg_path = settings.string("custom-bg-path");
         let opacity = settings.double("custom-bg-opacity").clamp(0.0, 1.0);
         imp.ambient_picture.set_opacity(opacity);
-        let path = Path::new(bg_path.as_str());
-        if !bg_path.is_empty() && path.is_file() {
-            if let Ok(texture) = gdk::Texture::from_filename(path) {
-                imp.custom_bg_picture.set_paintable(Some(&texture));
-                imp.custom_bg_picture.set_opacity(opacity);
-                imp.custom_bg_box.set_visible(true);
-                imp.ambient_box.set_visible(false);
-                return;
-            }
-        }
-        imp.custom_bg_picture.set_paintable(Option::<&gdk::Texture>::None);
+        imp.custom_bg_picture
+            .set_paintable(Option::<&gdk::Texture>::None);
         imp.custom_bg_box.set_visible(false);
         imp.ambient_box.set_visible(true);
     }
@@ -675,16 +665,6 @@ mod imp {
             ));
 
             let settings = Settings::new(crate::APP_ID);
-            settings.connect_changed(
-                Some("custom-bg-path"),
-                clone!(
-                    #[weak(rename_to = page)]
-                    obj,
-                    move |_, _| {
-                        page.refresh_background();
-                    }
-                ),
-            );
             settings.connect_changed(
                 Some("custom-bg-opacity"),
                 clone!(

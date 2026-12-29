@@ -42,6 +42,8 @@ mod imp {
         #[template_child]
         pub gbox: TemplateChild<Box>,
         #[template_child]
+        pub window_backdrop: TemplateChild<WindowAmbientBackdrop>,
+        #[template_child]
         pub toast_overlay: TemplateChild<adw::ToastOverlay>,
         #[template_child]
         pub base_stack: TemplateChild<gtk::Stack>,
@@ -105,6 +107,7 @@ mod imp {
         user_info: RefCell<UserInfo>,
         pub current_song_id: Cell<u64>,
         pub is_playing: Cell<bool>,
+        pub loaded_bg_path: RefCell<String>,
     }
 
     impl NeteaseCloudMusicGtk4Window {
@@ -129,6 +132,7 @@ mod imp {
         type ParentType = adw::ApplicationWindow;
 
         fn class_init(klass: &mut Self::Class) {
+            WindowAmbientBackdrop::ensure_type();
             klass.bind_template();
             klass.bind_template_instance_callbacks();
         }
@@ -475,6 +479,117 @@ impl NeteaseCloudMusicGtk4Window {
             .bind("exit-switch", self, "hide-on-close")
             .flags(SettingsBindFlags::DEFAULT)
             .build();
+
+        for key in ["custom-bg-path", "custom-bg-opacity", "custom-bg-blur"] {
+            self.settings().connect_changed(
+                Some(key),
+                clone!(
+                    #[weak(rename_to = win)]
+                    self,
+                    move |_, _| {
+                        win.refresh_window_backdrop();
+                    }
+                ),
+            );
+        }
+        self.refresh_window_backdrop();
+    }
+
+    pub fn refresh_window_backdrop(&self) {
+        let imp = self.imp();
+        let settings = self.settings();
+        let opacity = settings.double("custom-bg-opacity").clamp(0.0, 1.0);
+        let blur = settings.double("custom-bg-blur").clamp(0.0, 24.0);
+        let bg_path = settings.string("custom-bg-path").to_string();
+
+        let backdrop = imp.window_backdrop.get();
+        backdrop.set_intensity(opacity);
+        backdrop.set_blur_radius(blur);
+
+        if *imp.loaded_bg_path.borrow() == bg_path {
+            return;
+        }
+        imp.loaded_bg_path.replace(bg_path.clone());
+
+        if bg_path.is_empty() {
+            backdrop.set_custom_texture(None);
+            return;
+        }
+
+        let path = PathBuf::from(&bg_path);
+        if !path.is_file() {
+            backdrop.set_custom_texture(None);
+            return;
+        }
+
+        let win_weak = self.downgrade();
+        let expected_path = bg_path;
+        crate::utils::decode_texture_async(path, 2560, 1600, move |tex| {
+            if let Some(win) = win_weak.upgrade() {
+                if *win.imp().loaded_bg_path.borrow() == expected_path {
+                    win.imp().window_backdrop.set_custom_texture(tex);
+                }
+            }
+        });
+    }
+
+    fn update_backdrop_song_palette(&self, song: &SongInfo) {
+        if song.id == 0 {
+            return;
+        }
+        let cache = &*crate::path::CACHE;
+        let candidates = if song.album_id != 0 {
+            vec![
+                cache.join(format!("{}-cover.jpg", song.album_id)),
+                cache.join(format!("{}-thumb.jpg", song.album_id)),
+                cache.join(format!("song-{}-cover.jpg", song.id)),
+                cache.join(format!("song-{}-thumb.jpg", song.id)),
+            ]
+        } else {
+            vec![
+                cache.join(format!("song-{}-cover.jpg", song.id)),
+                cache.join(format!("song-{}-thumb.jpg", song.id)),
+            ]
+        };
+
+        for p in &candidates {
+            if p.is_file() {
+                if let Some(palette) = crate::utils::extract_ambient_palette(p) {
+                    self.imp().window_backdrop.set_palette(palette);
+                    return;
+                }
+            }
+        }
+
+        if song.pic_url.is_empty() {
+            return;
+        }
+        let Some(sender) = self.imp().sender.get() else {
+            return;
+        };
+        let dl_path = if song.album_id != 0 {
+            cache.join(format!("{}-thumb.jpg", song.album_id))
+        } else {
+            cache.join(format!("song-{}-thumb.jpg", song.id))
+        };
+        let win_weak = glib::SendWeakRef::from(self.downgrade());
+        let expected_id = song.id;
+        let path_cb = dl_path.clone();
+        let _ = sender.send_blocking(Action::DownloadImage(
+            song.pic_url.clone(),
+            dl_path,
+            160,
+            160,
+            Some(Arc::new(move |_| {
+                if let Some(win) = win_weak.upgrade() {
+                    if win.current_song_id() == expected_id && path_cb.is_file() {
+                        if let Some(palette) = crate::utils::extract_ambient_palette(&path_cb) {
+                            win.imp().window_backdrop.set_palette(palette);
+                        }
+                    }
+                }
+            })),
+        ));
     }
 
     fn setup_widget(&self) {
@@ -824,6 +939,7 @@ impl NeteaseCloudMusicGtk4Window {
 
     pub fn play(&self, song_info: SongInfo) {
         let id = song_info.id;
+        self.update_backdrop_song_palette(&song_info);
         let player_controls = self.imp().player_controls.get();
         player_controls.set_property("like", self.imp().user_like_song_contains(&id));
         player_controls.play(song_info);
@@ -848,6 +964,7 @@ impl NeteaseCloudMusicGtk4Window {
         if player_controls.restore_playlist_ui() {
             if let Some(song) = player_controls.get_current_song() {
                 imp.current_song_id.set(song.id);
+                self.update_backdrop_song_palette(&song);
             }
             let player_revealer = imp.player_revealer.get();
             player_revealer.set_visible(true);
@@ -874,6 +991,9 @@ impl NeteaseCloudMusicGtk4Window {
 
         // 启动系统托盘
         imp.tray_handle.borrow_mut().start(sender.clone());
+
+        // 初始化顶底栏融合与全局窗口氛围背景状态
+        self.sync_chrome_immersive();
     }
 
     pub fn init_toplist(&self, list: Vec<TopList>) {
@@ -906,8 +1026,11 @@ impl NeteaseCloudMusicGtk4Window {
         self.sync_chrome_immersive();
     }
 
-    /// 按当前页面类型切换顶栏/底栏沉浸穿透模式，彻底消除沉浸页上下的实心灰条。
-    /// 当全局搜索栏展开时暂时退出顶部穿透，防止搜索栏遮挡歌单标题或播放队列。
+    /// 按当前页面类型切换顶栏/底栏沉浸穿透模式与全局窗口氛围背景：
+    /// - 歌词页：全屏专属动态流体背景，顶底双穿透；
+    /// - 歌单/专辑详情页：专属封面顶部氛围晕染，顶部穿透；
+    /// - 其余常规浏览页（发现/榜单/我的/听歌排行/搜索/歌单网格等）：启用全局窗口背景（自定义图或当前曲封面微光）并融合透明顶底栏。
+    /// 当全局搜索栏展开时暂时退出顶部穿透，防止搜索栏遮挡页面顶部内容。
     fn sync_chrome_immersive(&self) {
         let imp = self.imp();
         let Some(page_stack) = imp.page_stack.get() else {
@@ -915,12 +1038,16 @@ impl NeteaseCloudMusicGtk4Window {
         };
         let cur = page_stack.top_page().child();
         let tv = imp.toolbar_view.get();
+        let backdrop = imp.window_backdrop.get();
         let searching = imp.search_bar.is_search_mode();
         tv.remove_css_class("chrome-immersive");
         tv.remove_css_class("chrome-top-immersive");
         tv.remove_css_class("chrome-bottom-immersive");
+        tv.remove_css_class("chrome-browsing-top");
+        tv.remove_css_class("chrome-browsing-bottom");
 
         if cur.is::<PlayListLyricsPage>() {
+            backdrop.set_visible(false);
             tv.set_extend_content_to_top_edge(!searching);
             tv.set_extend_content_to_bottom_edge(true);
             if !searching {
@@ -929,14 +1056,20 @@ impl NeteaseCloudMusicGtk4Window {
                 tv.add_css_class("chrome-bottom-immersive");
             }
         } else if cur.is::<SonglistPage>() {
+            backdrop.set_visible(false);
             tv.set_extend_content_to_top_edge(!searching);
             tv.set_extend_content_to_bottom_edge(false);
             if !searching {
                 tv.add_css_class("chrome-top-immersive");
             }
         } else {
-            tv.set_extend_content_to_top_edge(false);
-            tv.set_extend_content_to_bottom_edge(false);
+            backdrop.set_visible(true);
+            tv.set_extend_content_to_top_edge(!searching);
+            tv.set_extend_content_to_bottom_edge(true);
+            if !searching {
+                tv.add_css_class("chrome-browsing-top");
+            }
+            tv.add_css_class("chrome-browsing-bottom");
         }
     }
     pub fn page_set_info(&self, title: &str) {
@@ -2020,6 +2153,7 @@ impl NeteaseCloudMusicGtk4Window {
             } else if let Ok(mut sc) = imp.stack_child.lock() {
                 sc.push_back((visible_child_name.to_string(), label.text().to_string()));
             }
+            self.sync_chrome_immersive();
         }
     }
 

@@ -103,23 +103,68 @@ impl NeteaseCloudMusicGtk4Preferences {
             }
         ));
 
+        let bg_blur_adj = self.imp().bg_blur_adjustment.get();
+        self.settings()
+            .bind("custom-bg-blur", &bg_blur_adj, "value")
+            .flags(SettingsBindFlags::DEFAULT)
+            .build();
+        let bg_blur_label = self.imp().bg_blur_value_label.get();
+        let format_blur = |v: f64| -> String { format!("{}px", v.round() as i32) };
+        bg_blur_label.set_label(&format_blur(bg_blur_adj.value()));
+        bg_blur_adj.connect_value_changed(clone!(
+            #[weak]
+            bg_blur_label,
+            move |adj| {
+                bg_blur_label.set_label(&format_blur(adj.value()));
+            }
+        ));
+
         self.refresh_custom_bg_row();
     }
 
     pub fn refresh_custom_bg_row(&self) {
         let imp = self.imp();
         let bg_path = self.settings().string("custom-bg-path");
-        let has_bg = !bg_path.is_empty();
-        imp.clear_bg_button.set_visible(has_bg);
+        let path = Path::new(bg_path.as_str());
+        let has_bg = !bg_path.is_empty() && path.is_file();
+        imp.clear_bg_button.set_visible(!bg_path.is_empty());
+        imp.custom_bg_blur_row.set_sensitive(has_bg);
         if has_bg {
-            let name = Path::new(bg_path.as_str())
+            let name = path
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or(bg_path.as_str());
             imp.custom_bg_row.set_subtitle(name);
+            imp.bg_preview_frame.set_visible(true);
+            let pic_weak = imp.bg_preview_picture.downgrade();
+            let frame_weak = imp.bg_preview_frame.downgrade();
+            let expected = bg_path.to_string();
+            let prefs_weak = self.downgrade();
+            crate::utils::decode_texture_async(path.to_path_buf(), 160, 100, move |tex| {
+                let (Some(prefs), Some(pic), Some(frame)) = (
+                    prefs_weak.upgrade(),
+                    pic_weak.upgrade(),
+                    frame_weak.upgrade(),
+                ) else {
+                    return;
+                };
+                if prefs.settings().string("custom-bg-path").as_str() != expected {
+                    return;
+                }
+                if let Some(t) = tex {
+                    pic.set_paintable(Some(&t));
+                    frame.set_visible(true);
+                } else {
+                    pic.set_paintable(Option::<&gdk::Texture>::None);
+                    frame.set_visible(false);
+                }
+            });
         } else {
+            imp.bg_preview_picture
+                .set_paintable(Option::<&gdk::Texture>::None);
+            imp.bg_preview_frame.set_visible(false);
             imp.custom_bg_row
-                .set_subtitle(&gettext("Default cover ambient glow"));
+                .set_subtitle(&gettext("Playing cover ambient glow"));
         }
     }
 
@@ -194,9 +239,21 @@ mod imp {
         #[template_child]
         pub custom_bg_row: TemplateChild<adw::ActionRow>,
         #[template_child]
+        pub bg_preview_frame: TemplateChild<Box>,
+        #[template_child]
+        pub bg_preview_picture: TemplateChild<Picture>,
+        #[template_child]
         pub choose_bg_button: TemplateChild<Button>,
         #[template_child]
         pub clear_bg_button: TemplateChild<Button>,
+        #[template_child]
+        pub custom_bg_blur_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub bg_blur_scale: TemplateChild<Scale>,
+        #[template_child]
+        pub bg_blur_adjustment: TemplateChild<Adjustment>,
+        #[template_child]
+        pub bg_blur_value_label: TemplateChild<Label>,
         #[template_child]
         pub bg_opacity_scale: TemplateChild<Scale>,
         #[template_child]

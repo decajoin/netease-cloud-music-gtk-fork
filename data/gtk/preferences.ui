@@ -154,13 +154,33 @@
                         <property name="title" translatable="yes">Appearance</property>
                         <child>
                             <object class="AdwActionRow" id="custom_bg_row">
-                                <property name="title" translatable="yes">Playlist background image</property>
-                                <property name="subtitle" translatable="yes">Default cover ambient glow</property>
+                                <property name="title" translatable="yes">Global background image</property>
+                                <property name="subtitle" translatable="yes">Playing cover ambient glow</property>
                                 <child>
                                     <object class="GtkBox">
                                         <property name="orientation">horizontal</property>
-                                        <property name="spacing">6</property>
+                                        <property name="spacing">8</property>
                                         <property name="valign">center</property>
+                                        <child>
+                                            <object class="GtkBox" id="bg_preview_frame">
+                                                <property name="visible">False</property>
+                                                <property name="width-request">54</property>
+                                                <property name="height-request">34</property>
+                                                <property name="valign">center</property>
+                                                <property name="overflow">hidden</property>
+                                                <style>
+                                                    <class name="prefs-bg-preview" />
+                                                </style>
+                                                <child>
+                                                    <object class="GtkPicture" id="bg_preview_picture">
+                                                        <property name="hexpand">true</property>
+                                                        <property name="vexpand">true</property>
+                                                        <property name="can-shrink">true</property>
+                                                        <property name="content-fit">cover</property>
+                                                    </object>
+                                                </child>
+                                            </object>
+                                        </child>
                                         <child>
                                             <object class="GtkButton" id="choose_bg_button">
                                                 <property name="label" translatable="yes">Choose...</property>
@@ -183,9 +203,53 @@
                             </object>
                         </child>
                         <child>
+                            <object class="AdwActionRow" id="custom_bg_blur_row">
+                                <property name="title" translatable="yes">Background blur</property>
+                                <property name="subtitle" translatable="yes">Blur radius for custom global background image (0 = sharp original)</property>
+                                <child>
+                                    <object class="GtkBox">
+                                        <property name="orientation">horizontal</property>
+                                        <property name="spacing">8</property>
+                                        <property name="valign">center</property>
+                                        <child>
+                                            <object class="GtkScale" id="bg_blur_scale">
+                                                <property name="valign">center</property>
+                                                <property name="width-request">156</property>
+                                                <property name="draw-value">False</property>
+                                                <property name="focusable">False</property>
+                                                <property name="round-digits">-1</property>
+                                                <style>
+                                                    <class name="player-seek-scale" />
+                                                </style>
+                                                <property name="adjustment">
+                                                    <object class="GtkAdjustment" id="bg_blur_adjustment">
+                                                        <property name="lower">0.0</property>
+                                                        <property name="upper">24.0</property>
+                                                        <property name="step-increment">0.5</property>
+                                                        <property name="page-increment">2.0</property>
+                                                        <property name="value">10.0</property>
+                                                    </object>
+                                                </property>
+                                            </object>
+                                        </child>
+                                        <child>
+                                            <object class="GtkLabel" id="bg_blur_value_label">
+                                                <property name="label">10px</property>
+                                                <property name="width-chars">4</property>
+                                                <property name="xalign">1</property>
+                                                <style>
+                                                    <class name="prefs-opacity-value" />
+                                                </style>
+                                            </object>
+                                        </child>
+                                    </object>
+                                </child>
+                            </object>
+                        </child>
+                        <child>
                             <object class="AdwActionRow">
                                 <property name="title" translatable="yes">Background opacity</property>
-                                <property name="subtitle" translatable="yes">Adjust opacity of playlist and lyrics cover ambient glow and custom background</property>
+                                <property name="subtitle" translatable="yes">Adjust global background and cover ambient glow strength (0% disables)</property>
                                 <child>
                                     <object class="GtkBox">
                                         <property name="orientation">horizontal</property>

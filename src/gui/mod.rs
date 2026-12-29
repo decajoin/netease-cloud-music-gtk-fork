@@ -24,6 +24,7 @@ mod toplist;
 mod user_menus;
 
 pub use discover::*;
+pub use lyrics_effects::WindowAmbientBackdrop;
 pub use my_page::*;
 pub use play_record_page::*;
 pub use player_controls::*;

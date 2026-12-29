@@ -751,12 +751,12 @@ msgid "Appearance"
 msgstr "外观"
 
 #: data/gtk/preferences.ui
-msgid "Playlist background image"
-msgstr "歌单背景图片"
+msgid "Global background image"
+msgstr "全局背景图"
 
 #: data/gtk/preferences.ui src/gui/preferences.rs
-msgid "Default cover ambient glow"
-msgstr "默认封面氛围渐变"
+msgid "Playing cover ambient glow"
+msgstr "默认跟随当前播放歌曲封面氛围"
 
 #: data/gtk/preferences.ui
 msgid "Choose..."
@@ -767,12 +767,20 @@ msgid "Reset to default"
 msgstr "恢复默认"
 
 #: data/gtk/preferences.ui
+msgid "Background blur"
+msgstr "背景模糊度"
+
+#: data/gtk/preferences.ui
+msgid "Blur radius for custom global background image (0 = sharp original)"
+msgstr "调节自定义背景图的柔化模糊程度（0 为高清原图）"
+
+#: data/gtk/preferences.ui
 msgid "Background opacity"
 msgstr "背景透明度"
 
 #: data/gtk/preferences.ui
-msgid "Adjust opacity of playlist and lyrics cover ambient glow and custom background"
-msgstr "调节歌单页、歌词页封面氛围与自定义背景图的显示强度（0% 为关闭）"
+msgid "Adjust global background and cover ambient glow strength (0% disables)"
+msgstr "统一调节全局背景图、常规页氛围与歌单/歌词页背景强度（0% 为关闭）"
 
 #: src/gui/preferences.rs
 msgid "Images"
@@ -780,7 +788,7 @@ msgstr "图片文件"
 
 #: src/gui/preferences.rs
 msgid "Choose background image"
-msgstr "选择歌单背景图片"
+msgstr "选择全局背景图片"
 
 #: data/gtk/preferences.ui
 msgid "Sync listening history"

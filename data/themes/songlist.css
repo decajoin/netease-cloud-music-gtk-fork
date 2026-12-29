@@ -3,10 +3,27 @@
  * Modern playlist, lyrics, chrome & popover styling (light & dark adaptive)
  */
 
-/* Unify application accent color to NetEase red instead of Ubuntu orange */
+/* Unify application accent color & focus rings to NetEase red instead of Ubuntu orange */
 @define-color accent_bg_color #e5484d;
 @define-color accent_color #f25c61;
 @define-color accent_fg_color #ffffff;
+
+*:focus-visible {
+    outline-color: alpha(#e5484d, 0.42);
+    outline-width: 1.5px;
+    outline-offset: -2px;
+}
+
+headerbar.app-header-bar *:focus-visible {
+    outline-color: alpha(@theme_fg_color, 0.30);
+    outline-width: 1px;
+    outline-offset: -1px;
+}
+
+button.my-entry-card:focus-visible {
+    outline-color: alpha(#e5484d, 0.52);
+    outline-offset: 0px;
+}
 
 /* Refined translucent-feel Popovers (main menu, user menu, playback mode, search filter) */
 popover.background > contents {
@@ -348,6 +365,13 @@ entry.hero-search-entry:focus-within {
     font-feature-settings: "tnum" 1;
 }
 
+.prefs-bg-preview {
+    border-radius: 7px;
+    border: 1px solid alpha(@theme_fg_color, 0.16);
+    background-color: alpha(@theme_fg_color, 0.08);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
 /* Listening history / play record badges & segmented tabs */
 .song-playcount-pill {
     font-size: 11.5px;
@@ -396,23 +420,34 @@ button.toggle.record-segment-btn:checked:hover {
     background-color: alpha(#e5484d, 0.24);
 }
 
-/* My Page 4x2 Bento Entry Cards */
+/* My Page 4x2 Bento Entry Cards (frosted glass elevation over global backdrop) */
 button.my-entry-card {
-    background-color: alpha(@theme_fg_color, 0.05);
-    border: 1px solid alpha(@theme_fg_color, 0.06);
-    border-radius: 12px;
+    background-color: alpha(@window_bg_color, 0.44);
+    background-image: linear-gradient(
+        180deg,
+        alpha(@theme_fg_color, 0.055) 0%,
+        alpha(@theme_fg_color, 0.022) 100%
+    );
+    border: 1px solid alpha(@theme_fg_color, 0.10);
+    border-radius: 13px;
     padding: 12px 14px;
-    box-shadow: none;
-    transition: background-color 140ms ease, border-color 140ms ease;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12), inset 0 1px 0 alpha(#ffffff, 0.07);
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 160ms ease;
 }
 
 button.my-entry-card:hover {
-    background-color: alpha(@theme_fg_color, 0.095);
-    border-color: alpha(@theme_fg_color, 0.12);
+    background-color: alpha(@window_bg_color, 0.56);
+    background-image: linear-gradient(
+        180deg,
+        alpha(@theme_fg_color, 0.095) 0%,
+        alpha(@theme_fg_color, 0.045) 100%
+    );
+    border-color: alpha(@theme_fg_color, 0.18);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18), inset 0 1px 0 alpha(#ffffff, 0.11);
 }
 
 button.my-entry-card:active {
-    background-color: alpha(@theme_fg_color, 0.13);
+    background-color: alpha(@window_bg_color, 0.64);
 }
 
 .my-entry-icon-box {
@@ -662,6 +697,30 @@ button.lyric-line-btn.lyric-active .lyric-trans-text {
 }
 
 /* Modern Unified Top HeaderBar & Bottom Player Dock */
+.browsing-top-clamp {
+    margin-top: 16px;
+}
+
+toolbarview.chrome-browsing-top .browsing-top-clamp {
+    margin-top: 62px;
+}
+
+.browsing-scroll-clamp {
+    margin-bottom: 24px;
+}
+
+toolbarview.chrome-browsing-bottom .browsing-scroll-clamp {
+    margin-bottom: 88px;
+}
+
+toolbarview.chrome-browsing-bottom listview.songlist-modern {
+    padding-bottom: 84px;
+}
+
+toolbarview.chrome-browsing-bottom .songlist_grid_page gridview {
+    padding-bottom: 88px;
+}
+
 .songlist-hero-clamp {
     margin-top: 16px;
 }
@@ -679,10 +738,22 @@ toolbarview.chrome-immersive .lyrics-split-box {
 }
 
 toolbarview.chrome-immersive headerbar.app-header-bar,
-toolbarview.chrome-top-immersive headerbar.app-header-bar {
+toolbarview.chrome-top-immersive headerbar.app-header-bar,
+toolbarview.chrome-browsing-top headerbar.app-header-bar {
     background-color: transparent;
     background-image: none;
     box-shadow: none;
+}
+
+toolbarview.chrome-browsing-top headerbar.app-header-bar viewswitcher button {
+    margin-top: 4px;
+    margin-bottom: 4px;
+    border-radius: 10px;
+}
+
+toolbarview.chrome-browsing-top headerbar.app-header-bar viewswitcher button:checked {
+    background-color: alpha(@theme_fg_color, 0.14);
+    box-shadow: inset 0 0 0 1px alpha(@theme_fg_color, 0.10);
 }
 
 .player-dock {
@@ -697,9 +768,15 @@ toolbarview.chrome-bottom-immersive .player-dock {
     border-top: 1px solid alpha(@theme_fg_color, 0.07);
 }
 
-/* Keep toasts floating cleanly above the bottom player dock in immersive mode */
+toolbarview.chrome-browsing-bottom .player-dock {
+    background-color: alpha(@window_bg_color, 0.62);
+    border-top: 1px solid alpha(@theme_fg_color, 0.10);
+}
+
+/* Keep toasts floating cleanly above the bottom player dock in immersive / browsing modes */
 toolbarview.chrome-immersive toast,
-toolbarview.chrome-bottom-immersive toast {
+toolbarview.chrome-bottom-immersive toast,
+toolbarview.chrome-browsing-bottom toast {
     margin-bottom: 66px;
 }
 
@@ -924,24 +1001,99 @@ avatar.header-user-avatar {
     border-radius: 999px;
 }
 
-/* Toplist sidebar styling */
-.toplist-sidebar-scroll {
-    border-right: 1px solid alpha(@theme_fg_color, 0.06);
+/* Toplist floating translucent glass sidebar & podium rank accents */
+paned.toplist-paned > separator {
+    background-color: transparent;
+    background-image: none;
+    min-width: 1px;
+}
+
+scrolledwindow.toplist-sidebar-scroll {
+    margin: 12px 4px 12px 14px;
+    border-radius: 16px;
+    background-color: alpha(@window_bg_color, 0.34);
+    border: 1px solid alpha(@theme_fg_color, 0.09);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14), inset 0 1px 0 alpha(#ffffff, 0.06);
+}
+
+toolbarview.chrome-browsing-top scrolledwindow.toplist-sidebar-scroll {
+    margin-top: 58px;
+}
+
+toolbarview.chrome-browsing-bottom scrolledwindow.toplist-sidebar-scroll {
+    margin-bottom: 78px;
+}
+
+scrolledwindow.toplist-sidebar-scroll > viewport {
+    background-color: transparent;
 }
 
 .toplist-sidebar-cover {
-    border-radius: 7px;
+    border-radius: 8px;
     background-color: alpha(@theme_fg_color, 0.08);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
 }
 
-.toplist-sidebar {
-    padding: 6px 4px;
+list.toplist-sidebar {
+    background-color: transparent;
+    padding: 8px 6px;
 }
 
-.toplist-sidebar row {
-    border-radius: 10px;
-    margin: 2px 6px;
-    padding: 0px 2px;
+list.toplist-sidebar > row {
+    border-radius: 11px;
+    margin: 2px 2px;
+    padding: 2px 4px;
+    min-height: 54px;
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+list.toplist-sidebar > row:hover {
+    background-color: alpha(@window_bg_color, 0.38);
+    box-shadow: inset 0 0 0 1px alpha(@theme_fg_color, 0.08);
+}
+
+list.toplist-sidebar > row:selected {
+    background-color: alpha(@window_bg_color, 0.50);
+    background-image: linear-gradient(
+        90deg,
+        alpha(#e5484d, 0.24) 0%,
+        alpha(#e5484d, 0.08) 100%
+    );
+    box-shadow: inset 0 0 0 1px alpha(#e5484d, 0.34), 0 4px 14px rgba(0, 0, 0, 0.16);
+    color: @theme_fg_color;
+}
+
+list.toplist-sidebar > row:selected:hover {
+    background-color: alpha(@window_bg_color, 0.58);
+    background-image: linear-gradient(
+        90deg,
+        alpha(#e5484d, 0.30) 0%,
+        alpha(#e5484d, 0.12) 100%
+    );
+}
+
+.toplist-songs-view .song-index-label.rank-1 {
+    color: #ff4d52;
+    font-size: 14px;
+    font-weight: 800;
+    opacity: 1.0;
+}
+
+.toplist-songs-view .song-index-label.rank-2 {
+    color: #f59e0b;
+    font-size: 13.5px;
+    font-weight: 800;
+    opacity: 0.96;
+}
+
+.toplist-songs-view .song-index-label.rank-3 {
+    color: #e07a5f;
+    font-size: 13.5px;
+    font-weight: 700;
+    opacity: 0.94;
 }
 
 /* Global search bar & user profile popover */

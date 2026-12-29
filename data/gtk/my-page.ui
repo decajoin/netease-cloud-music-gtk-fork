@@ -23,12 +23,14 @@
                                 <property name="halign">fill</property>
                                 <property name="hexpand">true</property>
                                 <property name="vexpand">true</property>
-                                <property name="margin-top">24</property>
-                                <property name="margin-bottom">24</property>
                                 <property name="margin-start">20</property>
                                 <property name="margin-end">20</property>
                                 <property name="maximum-size">1040</property>
                                 <property name="tightening-threshold">760</property>
+                                <style>
+                                    <class name="browsing-top-clamp" />
+                                    <class name="browsing-scroll-clamp" />
+                                </style>
                                 <child>
                                     <object class="GtkBox">
                                         <property name="orientation">vertical</property>
@@ -45,6 +47,7 @@
                                                 <!-- Row 0, Col 0: Daily Recommendation -->
                                                 <child>
                                                     <object class="GtkButton">
+                                                        <property name="focus-on-click">false</property>
                                                         <signal name="clicked" handler="daily_rec_cb" swapped="true" />
                                                         <style>
                                                             <class name="my-entry-card" />
@@ -114,6 +117,7 @@
                                                 <!-- Row 0, Col 1: Personal FM -->
                                                 <child>
                                                     <object class="GtkButton">
+                                                        <property name="focus-on-click">false</property>
                                                         <signal name="clicked" handler="personal_fm_cb" swapped="true" />
                                                         <style>
                                                             <class name="my-entry-card" />
@@ -181,6 +185,7 @@
                                                 <!-- Row 0, Col 2: Favorite Songs -->
                                                 <child>
                                                     <object class="GtkButton">
+                                                        <property name="focus-on-click">false</property>
                                                         <signal name="clicked" handler="heartbeat_cb" swapped="true" />
                                                         <style>
                                                             <class name="my-entry-card" />
@@ -248,6 +253,7 @@
                                                 <!-- Row 0, Col 3: Listening Ranking -->
                                                 <child>
                                                     <object class="GtkButton">
+                                                        <property name="focus-on-click">false</property>
                                                         <signal name="clicked" handler="play_record_cb" swapped="true" />
                                                         <style>
                                                             <class name="my-entry-card" />
@@ -315,6 +321,7 @@
                                                 <!-- Row 1, Col 0: Favorite Song List -->
                                                 <child>
                                                     <object class="GtkButton">
+                                                        <property name="focus-on-click">false</property>
                                                         <signal name="clicked" handler="collection_songlist_cb" swapped="true" />
                                                         <style>
                                                             <class name="my-entry-card" />
@@ -382,6 +389,7 @@
                                                 <!-- Row 1, Col 1: Favorite Album -->
                                                 <child>
                                                     <object class="GtkButton">
+                                                        <property name="focus-on-click">false</property>
                                                         <signal name="clicked" handler="collection_album_cb" swapped="true" />
                                                         <style>
                                                             <class name="my-entry-card" />
@@ -449,6 +457,7 @@
                                                 <!-- Row 1, Col 2: Cloud Music -->
                                                 <child>
                                                     <object class="GtkButton">
+                                                        <property name="focus-on-click">false</property>
                                                         <signal name="clicked" handler="cloud_disk_cb" swapped="true" />
                                                         <style>
                                                             <class name="my-entry-card" />
@@ -516,6 +525,7 @@
                                                 <!-- Row 1, Col 3: My Radio -->
                                                 <child>
                                                     <object class="GtkButton">
+                                                        <property name="focus-on-click">false</property>
                                                         <signal name="clicked" handler="radio_cb" swapped="true" />
                                                         <style>
                                                             <class name="my-entry-card" />

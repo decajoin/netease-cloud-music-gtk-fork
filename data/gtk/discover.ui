@@ -11,10 +11,12 @@
                 <property name="hexpand">true</property>
                 <property name="maximum-size">1120</property>
                 <property name="tightening-threshold">760</property>
-                <property name="margin-top">14</property>
-                <property name="margin-bottom">24</property>
                 <property name="margin-start">20</property>
                 <property name="margin-end">20</property>
+                <style>
+                    <class name="browsing-top-clamp" />
+                    <class name="browsing-scroll-clamp" />
+                </style>
                 <child>
                     <object class="GtkBox">
                         <property name="orientation">vertical</property>

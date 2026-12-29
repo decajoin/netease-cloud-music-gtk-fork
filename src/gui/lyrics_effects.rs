@@ -669,6 +669,74 @@ impl Default for LyricsFadeBin {
 }
 
 // ============================================================================
+// 3b. BottomFadeBin (GPU Alpha Mask smooth top-to-bottom transparent dissolve)
+// ============================================================================
+
+mod imp_bottom_fade {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct BottomFadeBin;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for BottomFadeBin {
+        const NAME: &'static str = "BottomFadeBin";
+        type Type = super::BottomFadeBin;
+        type ParentType = adw::Bin;
+    }
+
+    impl ObjectImpl for BottomFadeBin {}
+
+    impl WidgetImpl for BottomFadeBin {
+        fn snapshot(&self, snapshot: &Snapshot) {
+            let widget = self.obj();
+            let w = widget.width() as f32;
+            let h = widget.height() as f32;
+            if w <= 1.0 || h <= 1.0 {
+                self.parent_snapshot(snapshot);
+                return;
+            }
+            let rect = graphene::Rect::new(0.0, 0.0, w, h);
+            snapshot.push_mask(gsk::MaskMode::Alpha);
+            snapshot.append_linear_gradient(
+                &rect,
+                &graphene::Point::new(0.0, 0.0),
+                &graphene::Point::new(0.0, h),
+                &[
+                    gsk::ColorStop::new(0.0, gdk::RGBA::new(1.0, 1.0, 1.0, 0.92)),
+                    gsk::ColorStop::new(0.42, gdk::RGBA::new(1.0, 1.0, 1.0, 0.56)),
+                    gsk::ColorStop::new(0.76, gdk::RGBA::new(1.0, 1.0, 1.0, 0.16)),
+                    gsk::ColorStop::new(1.0, gdk::RGBA::new(1.0, 1.0, 1.0, 0.0)),
+                ],
+            );
+            snapshot.pop();
+            self.parent_snapshot(snapshot);
+            snapshot.pop();
+        }
+    }
+
+    impl BinImpl for BottomFadeBin {}
+}
+
+glib::wrapper! {
+    pub struct BottomFadeBin(ObjectSubclass<imp_bottom_fade::BottomFadeBin>)
+        @extends adw::Bin, Widget,
+        @implements Accessible, Buildable, ConstraintTarget;
+}
+
+impl BottomFadeBin {
+    pub fn new() -> Self {
+        glib::Object::new()
+    }
+}
+
+impl Default for BottomFadeBin {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// ============================================================================
 // 4. InterludeDotsWidget (Apple Music 3-dot progressive breathing indicator)
 // ============================================================================
 
@@ -914,6 +982,408 @@ impl InterludeDotsWidget {
 }
 
 impl Default for InterludeDotsWidget {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// ============================================================================
+// 5. WindowAmbientBackdrop (Global browsing pages GPU backdrop)
+// ============================================================================
+
+fn default_idle_palette() -> AmbientPalette {
+    AmbientPalette {
+        blobs: [
+            [0.36, 0.24, 0.30],
+            [0.20, 0.26, 0.38],
+            [0.24, 0.22, 0.32],
+            [0.32, 0.22, 0.26],
+        ],
+        glow: [0.46, 0.26, 0.30],
+    }
+}
+
+fn draw_cover_texture(
+    snapshot: &Snapshot,
+    tex: &gdk::Texture,
+    w: f32,
+    h: f32,
+    blur_radius: f64,
+) {
+    let tw = tex.width().max(1) as f32;
+    let th = tex.height().max(1) as f32;
+    let blur = blur_radius.clamp(0.0, 48.0);
+    // Pad draw bounds when blurring so Gaussian kernel never pulls transparent edge bleed
+    let bleed = if blur > 0.1 { (blur as f32) * 2.2 } else { 0.0 };
+    let target_w = w + bleed * 2.0;
+    let target_h = h + bleed * 2.0;
+    let scale = (target_w / tw).max(target_h / th);
+    let draw_w = tw * scale;
+    let draw_h = th * scale;
+    let x = (w - draw_w) * 0.5;
+    let y = (h - draw_h) * 0.5;
+    let draw_rect = graphene::Rect::new(x, y, draw_w, draw_h);
+
+    if blur > 0.1 {
+        snapshot.push_blur(blur);
+        snapshot.append_texture(tex, &draw_rect);
+        snapshot.pop();
+    } else {
+        snapshot.append_texture(tex, &draw_rect);
+    }
+}
+
+mod imp_backdrop {
+    use super::*;
+
+    pub struct WindowAmbientBackdrop {
+        pub from_palette: Cell<AmbientPalette>,
+        pub to_palette: Cell<AmbientPalette>,
+        pub palette_morph_started: Cell<Option<Instant>>,
+        pub has_song_palette: Cell<bool>,
+
+        pub prev_custom_tex: RefCell<Option<gdk::Texture>>,
+        pub curr_custom_tex: RefCell<Option<gdk::Texture>>,
+        pub image_morph_started: Cell<Option<Instant>>,
+
+        pub intensity: Cell<f64>,
+        pub blur_radius: Cell<f64>,
+        pub tick_id: RefCell<Option<TickCallbackId>>,
+    }
+
+    impl Default for WindowAmbientBackdrop {
+        fn default() -> Self {
+            let def = default_idle_palette();
+            Self {
+                from_palette: Cell::new(def),
+                to_palette: Cell::new(def),
+                palette_morph_started: Cell::new(None),
+                has_song_palette: Cell::new(false),
+                prev_custom_tex: RefCell::new(None),
+                curr_custom_tex: RefCell::new(None),
+                image_morph_started: Cell::new(None),
+                intensity: Cell::new(0.42),
+                blur_radius: Cell::new(10.0),
+                tick_id: RefCell::new(None),
+            }
+        }
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for WindowAmbientBackdrop {
+        const NAME: &'static str = "WindowAmbientBackdrop";
+        type Type = super::WindowAmbientBackdrop;
+        type ParentType = Widget;
+    }
+
+    impl ObjectImpl for WindowAmbientBackdrop {
+        fn constructed(&self) {
+            self.parent_constructed();
+            let obj = self.obj();
+            obj.set_can_target(false);
+            obj.set_overflow(Overflow::Hidden);
+            obj.set_hexpand(true);
+            obj.set_vexpand(true);
+
+            let style_mgr = adw::StyleManager::default();
+            let weak = obj.downgrade();
+            style_mgr.connect_dark_notify(move |_| {
+                if let Some(w) = weak.upgrade() {
+                    w.queue_draw();
+                }
+            });
+        }
+
+        fn dispose(&self) {
+            self.obj().stop_tick();
+        }
+    }
+
+    impl WidgetImpl for WindowAmbientBackdrop {
+        fn map(&self) {
+            self.parent_map();
+            self.obj().sync_tick_state();
+        }
+
+        fn unmap(&self) {
+            self.obj().stop_tick();
+            self.parent_unmap();
+        }
+
+        fn snapshot(&self, snapshot: &Snapshot) {
+            let widget = self.obj();
+            let w = widget.width() as f32;
+            let h = widget.height() as f32;
+            if w <= 1.0 || h <= 1.0 {
+                return;
+            }
+            let intensity = self.intensity.get().clamp(0.0, 1.0);
+            if intensity <= 0.004 {
+                return;
+            }
+
+            let rect = graphene::Rect::new(0.0, 0.0, w, h);
+            let is_dark = adw::StyleManager::default().is_dark();
+            let curr_tex = self.curr_custom_tex.borrow().clone();
+            let prev_tex = self.prev_custom_tex.borrow().clone();
+            let img_t = widget.image_morph_progress();
+            let blur = self.blur_radius.get().clamp(0.0, 24.0);
+
+            let draw_ambient_glow = |snap: &Snapshot| {
+                let morph_t = widget.palette_morph_progress();
+                let palette = widget.interpolated_palette(morph_t);
+                let has_song = self.has_song_palette.get();
+                // Restrained ambient wash so browsing pages feel atmospheric without distracting from covers
+                let scale = if is_dark {
+                    if has_song { 0.88 } else { 0.55 }
+                } else if has_song {
+                    0.56
+                } else {
+                    0.34
+                };
+                let alpha_mul = (intensity.powf(0.80) as f32) * scale;
+                let max_dim = w.max(h);
+
+                // Top-left primary ambient mist
+                let stops1 = radial_blob_stops(palette.blobs[0], 0.36 * alpha_mul);
+                snap.append_radial_gradient(
+                    &rect,
+                    &graphene::Point::new(w * 0.16, h * 0.08),
+                    max_dim * 0.68,
+                    max_dim * 0.52,
+                    0.0,
+                    1.0,
+                    &stops1,
+                );
+
+                // Top-right warm highlight mist
+                let stops2 = radial_blob_stops(palette.glow, 0.24 * alpha_mul);
+                snap.append_radial_gradient(
+                    &rect,
+                    &graphene::Point::new(w * 0.86, h * 0.14),
+                    max_dim * 0.58,
+                    max_dim * 0.46,
+                    0.0,
+                    1.0,
+                    &stops2,
+                );
+
+                // Bottom-right secondary depth wash
+                let stops3 = radial_blob_stops(palette.blobs[1], 0.22 * alpha_mul);
+                snap.append_radial_gradient(
+                    &rect,
+                    &graphene::Point::new(w * 0.78, h * 0.92),
+                    max_dim * 0.62,
+                    max_dim * 0.48,
+                    0.0,
+                    1.0,
+                    &stops3,
+                );
+
+                // Bottom-left soft grounding tint
+                let stops4 = radial_blob_stops(palette.blobs[2], 0.18 * alpha_mul);
+                snap.append_radial_gradient(
+                    &rect,
+                    &graphene::Point::new(w * 0.14, h * 0.88),
+                    max_dim * 0.54,
+                    max_dim * 0.44,
+                    0.0,
+                    1.0,
+                    &stops4,
+                );
+            };
+
+            let draw_custom_layer = |snap: &Snapshot, tex: &gdk::Texture| {
+                // Visual opacity for custom wallpaper: full dynamic range 0..1 with gentle legibility scrim
+                let img_opacity = intensity.powf(0.88).clamp(0.0, 1.0);
+                snap.push_opacity(img_opacity);
+                draw_cover_texture(snap, tex, w, h, blur);
+                snap.pop();
+
+                // Adaptive scrim keeps cards, titles & header legible across bright/dark wallpapers
+                let scrim_rgb = if is_dark {
+                    [0.08_f32, 0.08, 0.10]
+                } else {
+                    [0.97_f32, 0.97, 0.98]
+                };
+                let scrim_strength = (intensity as f32) * if is_dark { 0.34 } else { 0.30 };
+                snap.append_linear_gradient(
+                    &rect,
+                    &graphene::Point::new(0.0, 0.0),
+                    &graphene::Point::new(0.0, h),
+                    &[
+                        gsk::ColorStop::new(0.0, rgba(scrim_rgb, scrim_strength * 1.15)),
+                        gsk::ColorStop::new(0.18, rgba(scrim_rgb, scrim_strength * 0.72)),
+                        gsk::ColorStop::new(0.82, rgba(scrim_rgb, scrim_strength * 0.78)),
+                        gsk::ColorStop::new(1.0, rgba(scrim_rgb, scrim_strength * 1.25)),
+                    ],
+                );
+            };
+
+            snapshot.push_clip(&rect);
+            if img_t < 0.999 && (prev_tex.is_some() || curr_tex.is_some()) {
+                snapshot.push_cross_fade(img_t as f64);
+                if let Some(prev) = prev_tex.as_ref() {
+                    draw_custom_layer(snapshot, prev);
+                } else {
+                    draw_ambient_glow(snapshot);
+                }
+                snapshot.pop();
+                if let Some(curr) = curr_tex.as_ref() {
+                    draw_custom_layer(snapshot, curr);
+                } else {
+                    draw_ambient_glow(snapshot);
+                }
+                snapshot.pop();
+            } else if let Some(curr) = curr_tex.as_ref() {
+                draw_custom_layer(snapshot, curr);
+            } else {
+                draw_ambient_glow(snapshot);
+            }
+            snapshot.pop();
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct WindowAmbientBackdrop(ObjectSubclass<imp_backdrop::WindowAmbientBackdrop>)
+        @extends Widget,
+        @implements Accessible, Buildable, ConstraintTarget;
+}
+
+impl WindowAmbientBackdrop {
+    pub fn new() -> Self {
+        glib::Object::new()
+    }
+
+    pub fn set_intensity(&self, opacity: f64) {
+        let clamped = opacity.clamp(0.0, 1.0);
+        if (self.imp().intensity.get() - clamped).abs() > 1e-4 {
+            self.imp().intensity.set(clamped);
+            self.queue_draw();
+        }
+    }
+
+    pub fn set_blur_radius(&self, radius: f64) {
+        let clamped = radius.clamp(0.0, 24.0);
+        if (self.imp().blur_radius.get() - clamped).abs() > 1e-3 {
+            self.imp().blur_radius.set(clamped);
+            self.queue_draw();
+        }
+    }
+
+    pub fn set_custom_texture(&self, texture: Option<gdk::Texture>) {
+        let imp = self.imp();
+        let prev = imp.curr_custom_tex.replace(texture);
+        imp.prev_custom_tex.replace(prev);
+        imp.image_morph_started.set(Some(Instant::now()));
+        self.queue_draw();
+        self.sync_tick_state();
+    }
+
+    pub fn set_palette(&self, palette: AmbientPalette) {
+        let imp = self.imp();
+        let cur_t = self.palette_morph_progress();
+        let cur = self.interpolated_palette(cur_t);
+        imp.from_palette.set(cur);
+        imp.to_palette.set(palette);
+        imp.has_song_palette.set(true);
+        imp.palette_morph_started.set(Some(Instant::now()));
+        self.queue_draw();
+        self.sync_tick_state();
+    }
+
+    fn palette_morph_progress(&self) -> f32 {
+        const MORPH_SECS: f32 = 0.65;
+        let Some(started) = self.imp().palette_morph_started.get() else {
+            return 1.0;
+        };
+        ease_out_cubic((started.elapsed().as_secs_f32() / MORPH_SECS).clamp(0.0, 1.0))
+    }
+
+    fn image_morph_progress(&self) -> f32 {
+        const MORPH_SECS: f32 = 0.45;
+        let Some(started) = self.imp().image_morph_started.get() else {
+            return 1.0;
+        };
+        ease_out_cubic((started.elapsed().as_secs_f32() / MORPH_SECS).clamp(0.0, 1.0))
+    }
+
+    fn interpolated_palette(&self, t: f32) -> AmbientPalette {
+        let from = self.imp().from_palette.get();
+        let to = self.imp().to_palette.get();
+        AmbientPalette {
+            blobs: [
+                lerp_rgb(from.blobs[0], to.blobs[0], t),
+                lerp_rgb(from.blobs[1], to.blobs[1], t),
+                lerp_rgb(from.blobs[2], to.blobs[2], t),
+                lerp_rgb(from.blobs[3], to.blobs[3], t),
+            ],
+            glow: lerp_rgb(from.glow, to.glow, t),
+        }
+    }
+
+    fn needs_animation(&self) -> bool {
+        if !self.is_mapped() {
+            return false;
+        }
+        let imp = self.imp();
+        let palette_active = imp
+            .palette_morph_started
+            .get()
+            .is_some_and(|s| s.elapsed().as_secs_f32() < 0.68);
+        let image_active = imp
+            .image_morph_started
+            .get()
+            .is_some_and(|s| s.elapsed().as_secs_f32() < 0.48);
+        palette_active || image_active
+    }
+
+    fn sync_tick_state(&self) {
+        if self.needs_animation() {
+            self.start_tick();
+        } else {
+            self.stop_tick();
+        }
+    }
+
+    fn start_tick(&self) {
+        let imp = self.imp();
+        if imp.tick_id.borrow().is_some() {
+            return;
+        }
+        let id = self.add_tick_callback(|widget, _| {
+            let imp = widget.imp();
+            if let Some(s) = imp.palette_morph_started.get() {
+                if s.elapsed().as_secs_f32() >= 0.68 {
+                    imp.palette_morph_started.set(None);
+                }
+            }
+            if let Some(s) = imp.image_morph_started.get() {
+                if s.elapsed().as_secs_f32() >= 0.48 {
+                    imp.image_morph_started.set(None);
+                    imp.prev_custom_tex.replace(None);
+                }
+            }
+            widget.queue_draw();
+            if widget.needs_animation() {
+                glib::ControlFlow::Continue
+            } else {
+                imp.tick_id.borrow_mut().take();
+                glib::ControlFlow::Break
+            }
+        });
+        imp.tick_id.replace(Some(id));
+    }
+
+    fn stop_tick(&self) {
+        if let Some(id) = self.imp().tick_id.borrow_mut().take() {
+            id.remove();
+        }
+    }
+}
+
+impl Default for WindowAmbientBackdrop {
     fn default() -> Self {
         Self::new()
     }

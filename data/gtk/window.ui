@@ -27,12 +27,14 @@
                         </child>
                         <child type="end">
                             <object class="GtkMenuButton" id="primary_menu_button">
+                                <property name="focus-on-click">false</property>
                                 <property name="icon-name">open-menu-symbolic</property>
                                 <property name="menu-model">primary_menu</property>
                             </object>
                         </child>
                         <child type="end">
                             <object class="GtkMenuButton" id="user_button">
+                                <property name="focus-on-click">false</property>
                                 <property name="icon-name">avatar-default-symbolic</property>
                                 <property name="menu-model">user_menu</property>
                                 <style>
@@ -42,6 +44,7 @@
                         </child>
                         <child type="end">
                             <object class="GtkToggleButton" id="search_button">
+                                <property name="focus-on-click">false</property>
                                 <property name="icon-name">system-search-symbolic</property>
                             </object>
                         </child>
@@ -104,8 +107,15 @@
                 <property name="content">
                     <object class="AdwToastOverlay" id="toast_overlay">
                         <property name="child">
-                            <object class="GtkBox" id="gbox">
-                                <property name="orientation">vertical</property>
+                            <object class="GtkOverlay" id="root_overlay">
+                                <property name="hexpand">true</property>
+                                <property name="vexpand">true</property>
+                                <child>
+                                    <object class="WindowAmbientBackdrop" id="window_backdrop" />
+                                </child>
+                                <child type="overlay">
+                                    <object class="GtkBox" id="gbox">
+                                        <property name="orientation">vertical</property>
                                 <child>
                                     <object class="GtkStack" id="base_stack">
                                         <child>
@@ -209,6 +219,8 @@
                                 <child>
                                     <object class="AdwViewSwitcherBar">
                                         <property name="stack">stack</property>
+                                    </object>
+                                </child>
                                     </object>
                                 </child>
                             </object>

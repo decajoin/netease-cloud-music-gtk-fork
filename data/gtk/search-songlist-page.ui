@@ -9,11 +9,13 @@
         <child>
             <object class="AdwClamp">
                 <property name="hexpand">true</property>
-                <property name="margin-top">18</property>
                 <property name="margin-start">20</property>
                 <property name="margin-end">20</property>
                 <property name="maximum-size">1120</property>
                 <property name="tightening-threshold">760</property>
+                <style>
+                    <class name="browsing-top-clamp" />
+                </style>
                 <child>
                     <object class="GtkBox">
                         <property name="orientation">horizontal</property>
