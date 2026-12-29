@@ -165,11 +165,19 @@ mod imp {
             obj.setup_settings();
             obj.bind_settings();
 
-            // 窗口关闭时保存播放列表并清理系统托盘
+            // 窗口关闭时：若是最小化到托盘仅保存进度；若是真正退出则统一走 graceful_quit 完成补报与清理
             obj.connect_close_request(|window| {
                 if !window.imp().graceful_quitting.get() {
-                    window.imp().player_controls.save_current_state();
-                    if !window.hides_on_close() {
+                    if window.hides_on_close() {
+                        window.imp().player_controls.save_current_state();
+                    } else if let Some(app) = window
+                        .application()
+                        .and_downcast::<crate::application::NeteaseCloudMusicGtk4Application>()
+                    {
+                        app.graceful_quit();
+                        return glib::Propagation::Stop;
+                    } else {
+                        window.imp().player_controls.save_current_state();
                         window.imp().tray_handle.borrow_mut().stop();
                     }
                 }

@@ -129,6 +129,7 @@ pub enum Action {
     PlayNextSong,
     PlayPreviousSong,
     TrackEndOfStream,
+    ScrobbleStart(u64, u64),
     Scrobble(u64, u64, u64),
     Play(SongInfo),
     PlayStart(SongInfo),
@@ -364,10 +365,38 @@ impl NeteaseCloudMusicGtk4Application {
     }
 
     pub fn graceful_quit(&self) {
-        if let Some(window) = self.imp().window.get().and_then(WeakRef::upgrade) {
-            window.imp().graceful_quitting.set(true);
+        let pending_scrobble = if let Some(window) = self.imp().window.get().and_then(WeakRef::upgrade) {
+            if window.imp().graceful_quitting.replace(true) {
+                return;
+            }
             window.imp().player_controls.save_current_state();
+            let rec = if window.is_logined() && window.settings().boolean("scrobble-history") {
+                window.imp().player_controls.flush_scrobble(false)
+            } else {
+                None
+            };
+            window.imp().player_controls.stop_for_quit();
             window.imp().tray_handle.borrow_mut().stop();
+            window.set_visible(false);
+            rec
+        } else {
+            None
+        };
+
+        if let Some(rec) = pending_scrobble {
+            if let Some(ncmapi) = self.imp().ncmapi.borrow().clone() {
+                let app = self.clone();
+                MAINCONTEXT.spawn_local_with_priority(Priority::HIGH, async move {
+                    if let Err(err) = ncmapi
+                        .scrobble_with_timeout(rec.song_id, rec.source_id, rec.played_secs, 2)
+                        .await
+                    {
+                        warn!("退出前补报听歌记录失败: {:?}", err);
+                    }
+                    app.quit();
+                });
+                return;
+            }
         }
         self.quit();
     }
@@ -896,6 +925,15 @@ impl NeteaseCloudMusicGtk4Application {
                     ));
                 }
                 window.play_next();
+            }
+            Action::ScrobbleStart(song_id, source_id) => {
+                if window.is_logined() && window.settings().boolean("scrobble-history") {
+                    MAINCONTEXT.spawn_local_with_priority(Priority::LOW, async move {
+                        if let Err(err) = ncmapi.scrobble_start(song_id, source_id).await {
+                            warn!("开播记录上报失败: {:?}", err);
+                        }
+                    });
+                }
             }
             Action::Scrobble(song_id, source_id, played_secs) => {
                 if window.is_logined() && window.settings().boolean("scrobble-history") {

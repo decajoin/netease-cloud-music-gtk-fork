@@ -18,7 +18,7 @@ use openssl::{
 };
 
 use crate::path::{CACHE, LYRICS};
-use log::{debug, error};
+use log::{debug, error, info};
 use once_cell::sync::Lazy;
 use regex::Regex;
 use std::{
@@ -521,8 +521,169 @@ impl NcmClient {
         Ok(resp.text().await?)
     }
 
-    /// 向网易云 `/weapi/feedback/weblog` 上报听歌打卡记录，同步最近播放、听歌排行与年度报告。
+    /// 向网易云 `clientlog.music.163.com/eapi/*` 发送 eapi 加密的播放日志请求。
+    /// 网易云对网页 `music.163.com/weapi/feedback/weblog` 容易返回 200 但静默丢弃，
+    /// 使用 `clientlog` 域名 + `eapi` + `os=osx` 桌面端身份标识才能稳定写入「最近播放」与「听歌排行」。
+    async fn clientlog_eapi_post(
+        &self,
+        api_path: &str,
+        mut payload: serde_json::Value,
+        timeout_secs: u64,
+    ) -> Result<String> {
+        let base_uri: isahc::http::Uri = "https://music.163.com/".parse()?;
+        let (music_u, music_a, csrf) = if let Some(cookie_jar) = self.client.cookie_jar() {
+            let get = |name: &str| {
+                cookie_jar
+                    .get_by_name(&base_uri, name)
+                    .map(|c| c.value().to_string())
+                    .filter(|v| !v.is_empty())
+            };
+            (get("MUSIC_U"), get("MUSIC_A"), get("__csrf").unwrap_or_default())
+        } else {
+            (None, None, String::new())
+        };
+
+        if music_u.is_none() {
+            return Err(anyhow!("missing MUSIC_U cookie"));
+        }
+
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        let now_str = now_ms.to_string();
+        let buildver = &now_str[..now_str.len().min(10)];
+        let request_id = format!("{}_{:04}", now_ms, fastrand::u16(..1000));
+
+        let mut header = serde_json::json!({
+            "osver": "15.5",
+            "deviceId": "",
+            "os": "osx",
+            "appver": "3.1.10.5100",
+            "versioncode": "5100",
+            "mobilename": "",
+            "buildver": buildver,
+            "resolution": "1920x1080",
+            "__csrf": csrf,
+            "channel": "netease",
+            "requestId": request_id,
+        });
+        if let Some(hobj) = header.as_object_mut() {
+            if let Some(mu) = &music_u {
+                hobj.insert("MUSIC_U".to_string(), serde_json::Value::String(mu.clone()));
+            }
+            if let Some(ma) = &music_a {
+                hobj.insert("MUSIC_A".to_string(), serde_json::Value::String(ma.clone()));
+            }
+        }
+        if let Some(obj) = payload.as_object_mut() {
+            obj.entry("csrf_token".to_string())
+                .or_insert_with(|| serde_json::Value::String(csrf.clone()));
+            obj.insert("header".to_string(), header);
+        }
+
+        let form_body = eapi_encrypt(api_path, &payload.to_string())?;
+
+        let mut builder = HttpClient::builder().timeout(Duration::from_secs(timeout_secs));
+        if let Some(proxy) = &self.proxy {
+            if let Ok(uri) = proxy.parse() {
+                builder = builder.proxy(Some(uri));
+            }
+        }
+        let http = builder.build()?;
+
+        let eapi_path = api_path.replacen("/api", "/eapi", 1);
+        let url = format!("https://clientlog.music.163.com{}", eapi_path);
+
+        let mut cookie_parts = vec![
+            "os=osx".to_string(),
+            "appver=3.1.10.5100".to_string(),
+            "osver=15.5".to_string(),
+            "channel=netease".to_string(),
+        ];
+        if let Some(mu) = music_u {
+            cookie_parts.push(format!("MUSIC_U={}", mu));
+        }
+        if let Some(ma) = music_a {
+            cookie_parts.push(format!("MUSIC_A={}", ma));
+        }
+        if !csrf.is_empty() {
+            cookie_parts.push(format!("__csrf={}", csrf));
+        }
+        let cookie_header = cookie_parts.join("; ");
+
+        let request = Request::post(&url)
+            .header("Accept", "*/*")
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .header("Host", "clientlog.music.163.com")
+            .header("Referer", "https://music.163.com")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+            )
+            .header("Cookie", cookie_header)
+            .body(form_body)?;
+
+        let mut resp = http.send_async(request).await?;
+        Ok(resp.text().await?)
+    }
+
+    /// 向网易云 `clientlog.music.163.com/eapi/feedback/weblog` 上报开播事件（`startplay`），
+    /// 用于及时写入「最近播放」列表。
+    pub async fn scrobble_start(&self, song_id: u64, source_id: u64) -> Result<()> {
+        if song_id == 0 {
+            return Ok(());
+        }
+        let Some(cookie_jar) = self.client.cookie_jar() else {
+            return Ok(());
+        };
+        let base_uri: isahc::http::Uri = "https://music.163.com/".parse()?;
+        if cookie_jar
+            .get_by_name(&base_uri, "MUSIC_U")
+            .map(|c| c.value().to_string())
+            .filter(|v| !v.is_empty())
+            .is_none()
+        {
+            return Ok(());
+        }
+        let csrf = cookie_jar
+            .get_by_name(&base_uri, "__csrf")
+            .map(|c| c.value().to_string())
+            .unwrap_or_default();
+
+        let payload_str = build_scrobble_start_payload(song_id, source_id, &csrf);
+        let payload: serde_json::Value = serde_json::from_str(&payload_str)?;
+        let text = self
+            .clientlog_eapi_post("/api/feedback/weblog", payload, 10)
+            .await?;
+        let val: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|e| anyhow!("scrobble_start invalid json ({e}): {text}"))?;
+        let code = val.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
+        if code == 200 {
+            info!(
+                "开播记录上报成功 (startplay): song_id={}, source_id={}",
+                song_id, source_id
+            );
+            Ok(())
+        } else {
+            Err(anyhow!("scrobble_start failed (code={}): {}", code, text))
+        }
+    }
+
+    /// 向网易云 `clientlog.music.163.com/eapi/feedback/weblog` 上报完播/切歌听歌打卡记录，
+    /// 同步最近播放、听歌排行与年度报告。
     pub async fn scrobble(&self, song_id: u64, source_id: u64, played_secs: u64) -> Result<()> {
+        self.scrobble_with_timeout(song_id, source_id, played_secs, 10)
+            .await
+    }
+
+    pub async fn scrobble_with_timeout(
+        &self,
+        song_id: u64,
+        source_id: u64,
+        played_secs: u64,
+        timeout_secs: u64,
+    ) -> Result<()> {
         if song_id == 0 || played_secs == 0 {
             return Ok(());
         }
@@ -546,14 +707,14 @@ impl NcmClient {
         let payload_str = build_scrobble_payload(song_id, source_id, played_secs, &csrf);
         let payload: serde_json::Value = serde_json::from_str(&payload_str)?;
         let text = self
-            .weapi_post("/weapi/feedback/weblog", payload, true, 10)
+            .clientlog_eapi_post("/api/feedback/weblog", payload, timeout_secs)
             .await?;
         let val: serde_json::Value = serde_json::from_str(&text)
             .map_err(|e| anyhow!("scrobble invalid json ({e}): {text}"))?;
         let code = val.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
         if code == 200 {
-            debug!(
-                "听歌记录上报成功: song_id={}, source_id={}, played={}s",
+            info!(
+                "听歌记录上报成功 (playend): song_id={}, source_id={}, played={}s",
                 song_id, source_id, played_secs
             );
             Ok(())
@@ -927,16 +1088,47 @@ fn url_encode_component(s: &str) -> String {
     out
 }
 
+pub(crate) fn build_scrobble_start_payload(
+    song_id: u64,
+    source_id: u64,
+    csrf: &str,
+) -> String {
+    let content = if source_id > 0 {
+        format!("id={}", source_id)
+    } else {
+        String::new()
+    };
+    let logs = serde_json::json!([{
+        "action": "startplay",
+        "json": {
+            "id": song_id,
+            "type": "song",
+            "mainsite": "1",
+            "mainsiteWeb": "1",
+            "content": content,
+        }
+    }]);
+    serde_json::json!({
+        "logs": logs.to_string(),
+        "csrf_token": csrf,
+    })
+    .to_string()
+}
+
 pub(crate) fn build_scrobble_payload(
     song_id: u64,
     source_id: u64,
     played_secs: u64,
     csrf: &str,
 ) -> String {
-    let source_id_str = if source_id > 0 {
-        source_id.to_string()
+    let (source, source_id_str, content) = if source_id > 0 {
+        (
+            "album",
+            source_id.to_string(),
+            format!("id={}", source_id),
+        )
     } else {
-        String::new()
+        ("list", String::new(), String::new())
     };
     let logs = serde_json::json!([{
         "action": "play",
@@ -948,9 +1140,10 @@ pub(crate) fn build_scrobble_payload(
             "time": played_secs,
             "type": "song",
             "wifi": 0,
-            "source": "list",
-            "mainsite": 1,
-            "content": "",
+            "source": source,
+            "mainsite": "1",
+            "mainsiteWeb": "1",
+            "content": content,
         }
     }]);
     serde_json::json!({
@@ -1552,15 +1745,31 @@ mod tests {
 
     #[test]
     fn test_weapi_encrypt_and_scrobble_payload() {
+        let start_payload = build_scrobble_start_payload(123456, 789, "csrf_abc");
+        let start_parsed: serde_json::Value = serde_json::from_str(&start_payload).unwrap();
+        assert_eq!(start_parsed["csrf_token"], "csrf_abc");
+        let start_logs: serde_json::Value =
+            serde_json::from_str(start_parsed["logs"].as_str().unwrap()).unwrap();
+        assert_eq!(start_logs[0]["action"], "startplay");
+        assert_eq!(start_logs[0]["json"]["id"], 123456);
+        assert_eq!(start_logs[0]["json"]["type"], "song");
+        assert_eq!(start_logs[0]["json"]["mainsite"], "1");
+        assert_eq!(start_logs[0]["json"]["mainsiteWeb"], "1");
+        assert_eq!(start_logs[0]["json"]["content"], "id=789");
+
         let payload = build_scrobble_payload(123456, 789, 185, "csrf_abc");
         let parsed: serde_json::Value = serde_json::from_str(&payload).unwrap();
         assert_eq!(parsed["csrf_token"], "csrf_abc");
         let logs: serde_json::Value =
             serde_json::from_str(parsed["logs"].as_str().unwrap()).unwrap();
         assert_eq!(logs[0]["action"], "play");
+        assert_eq!(logs[0]["json"]["end"], "playend");
         assert_eq!(logs[0]["json"]["id"], 123456);
+        assert_eq!(logs[0]["json"]["source"], "album");
         assert_eq!(logs[0]["json"]["sourceId"], "789");
         assert_eq!(logs[0]["json"]["time"], 185);
+        assert_eq!(logs[0]["json"]["mainsite"], "1");
+        assert_eq!(logs[0]["json"]["mainsiteWeb"], "1");
 
         let form = weapi_encrypt(&payload).unwrap();
         assert!(form.starts_with("params="));

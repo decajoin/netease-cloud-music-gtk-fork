@@ -436,6 +436,15 @@ impl PlayerControls {
         }
 
         let sender = imp.sender.get().unwrap();
+        // 有效连续播放满 3 秒后上报一次 startplay，写入网易云「最近播放」（避免快速切歌刷屏）
+        if let Some((song_id, source_id)) = imp
+            .scrobble
+            .borrow_mut()
+            .take_start_report_if_eligible(Instant::now())
+        {
+            let _ = sender.send_blocking(Action::ScrobbleStart(song_id, source_id));
+        }
+
         // 当剩余 5 秒内时提前获取下首歌曲的播放链接（防止无符号减法下溢和重复请求）。
         let duration: u64 = self.property("duration");
         if duration > 5 && duration.saturating_sub(sec) <= 5 {
@@ -607,6 +616,12 @@ impl PlayerControls {
             .scrobble
             .borrow_mut()
             .take_report_if_eligible(is_eos, Instant::now())
+    }
+
+    pub fn stop_for_quit(&self) {
+        if let Some(player) = self.imp().player.get() {
+            player.stop();
+        }
     }
 
     pub fn gst_state_changed(&self, state: PlayState) {
@@ -1896,6 +1911,7 @@ pub struct ScrobbleTracker {
     duration_secs: u64,
     accumulated_ms: u64,
     playing_since: Option<Instant>,
+    start_reported: bool,
     reported: bool,
 }
 
@@ -1913,8 +1929,24 @@ impl ScrobbleTracker {
         self.duration_secs = duration_secs;
         self.accumulated_ms = 0;
         self.playing_since = None;
+        self.start_reported = false;
         self.reported = false;
         prev
+    }
+
+    pub fn take_start_report_if_eligible(&mut self, now: Instant) -> Option<(u64, u64)> {
+        if self.song_id == 0 || self.start_reported {
+            return None;
+        }
+        let active_ms = self
+            .playing_since
+            .map(|since| now.saturating_duration_since(since).as_millis() as u64)
+            .unwrap_or(0);
+        if self.accumulated_ms.saturating_add(active_ms) < 3_000 {
+            return None;
+        }
+        self.start_reported = true;
+        Some((self.song_id, self.source_id))
     }
 
     pub fn on_state_changed(&mut self, is_playing: bool, now: Instant) {
@@ -2020,6 +2052,19 @@ mod tests {
         let mut tracker = ScrobbleTracker::default();
         assert_eq!(tracker.start_track(100, 10, 200, t0), None);
         tracker.on_state_changed(true, t0);
+        // 播放不足 3 秒不上报 startplay，满 3 秒只上报一次
+        assert_eq!(
+            tracker.take_start_report_if_eligible(t0 + Duration::from_secs(2)),
+            None
+        );
+        assert_eq!(
+            tracker.take_start_report_if_eligible(t0 + Duration::from_secs(3)),
+            Some((100, 10))
+        );
+        assert_eq!(
+            tracker.take_start_report_if_eligible(t0 + Duration::from_secs(5)),
+            None
+        );
         // 播放 12 秒后暂停 60 秒再切歌：实际收听仅 12 秒，不达 30 秒也不达一半(100s)，不上报
         tracker.on_state_changed(false, t0 + Duration::from_secs(12));
         assert_eq!(
@@ -2027,9 +2072,13 @@ mod tests {
             None
         );
 
-        // 第二首 40 秒，实际听 22 秒（超过一半 20s）后切歌 -> 应上报
+        // 第二首 40 秒，切歌后 startplay 标志重置，实际听 22 秒（超过一半 20s）后切歌 -> 应上报
         let t1 = t0 + Duration::from_secs(72);
         tracker.on_state_changed(true, t1);
+        assert_eq!(
+            tracker.take_start_report_if_eligible(t1 + Duration::from_secs(4)),
+            Some((200, 20))
+        );
         let rec = tracker.start_track(300, 30, 180, t1 + Duration::from_secs(22));
         assert_eq!(
             rec,
