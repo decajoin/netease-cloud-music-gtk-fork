@@ -66,7 +66,17 @@ impl SonglistRow {
     }
 
     pub fn set_index(&self, index: usize) {
-        self.imp().index_label.set_label(&format!("{:02}", index));
+        let lbl = self.imp().index_label.get();
+        lbl.set_label(&format!("{:02}", index));
+        lbl.remove_css_class("rank-1");
+        lbl.remove_css_class("rank-2");
+        lbl.remove_css_class("rank-3");
+        match index {
+            1 => lbl.add_css_class("rank-1"),
+            2 => lbl.add_css_class("rank-2"),
+            3 => lbl.add_css_class("rank-3"),
+            _ => {}
+        }
     }
 
     pub fn set_play_record(&self, play_count: u64, score: u32) {

@@ -3,68 +3,70 @@
     <requires lib="gtk" version="4.0" />
     <template class="TopListView" parent="AdwBin">
         <child>
-            <object class="GtkPaned">
-                <property name="shrink-start-child">false</property>
-                <property name="shrink-end-child">false</property>
-                <property name="resize-start-child">false</property>
+            <object class="GtkOverlay">
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <!-- Full-width soft top blurred cover ambient glow (seamless across HeaderBar, auto-hidden when global wallpaper is active) -->
                 <child>
-                    <object class="GtkScrolledWindow">
-                        <property name="width-request">236</property>
-                        <property name="hscrollbar-policy">never</property>
-                        <style>
-                            <class name="songlist-scroll" />
-                            <class name="toplist-sidebar-scroll" />
-                        </style>
+                    <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="hexpand">true</property>
+                        <property name="vexpand">true</property>
+                        <property name="can-target">false</property>
                         <child>
-                            <object class="GtkViewport">
-                                <property name="scroll-to-focus">True</property>
-                                <child>
-                                    <object class="GtkListBox" id="sidebar">
-                                        <property name="selection-mode">single</property>
-                                        <signal name="row-activated" handler="sidebar_cb" swapped="yes" />
-                                        <style>
-                                            <class name="navigation-sidebar" />
-                                            <class name="toplist-sidebar" />
-                                        </style>
+                            <object class="BottomFadeBin" id="ambient_box">
+                                <property name="hexpand">true</property>
+                                <property name="height-request">310</property>
+                                <property name="valign">start</property>
+                                <property name="can-target">false</property>
+                                <property name="overflow">hidden</property>
+                                <property name="child">
+                                    <object class="GtkPicture" id="ambient_picture">
+                                        <property name="hexpand">true</property>
+                                        <property name="height-request">310</property>
+                                        <property name="can-shrink">true</property>
+                                        <property name="content-fit">cover</property>
+                                        <property name="opacity">0.28</property>
                                     </object>
-                                </child>
+                                </property>
                             </object>
                         </child>
                     </object>
                 </child>
-                <child>
-                    <object class="GtkOverlay">
-                        <property name="hexpand">true</property>
-                        <property name="vexpand">true</property>
-                        <!-- Top blurred cover ambient glow -->
+                <child type="overlay">
+                    <object class="GtkPaned">
+                        <property name="shrink-start-child">false</property>
+                        <property name="shrink-end-child">false</property>
+                        <property name="resize-start-child">false</property>
+                        <style>
+                            <class name="toplist-paned" />
+                        </style>
                         <child>
-                            <object class="GtkOverlay">
-                                <property name="hexpand">true</property>
-                                <property name="height-request">260</property>
-                                <property name="valign">start</property>
-                                <property name="can-target">false</property>
+                            <object class="GtkScrolledWindow">
+                                <property name="width-request">250</property>
+                                <property name="hscrollbar-policy">never</property>
                                 <property name="overflow">hidden</property>
+                                <style>
+                                    <class name="songlist-scroll" />
+                                    <class name="toplist-sidebar-scroll" />
+                                </style>
                                 <child>
-                                    <object class="GtkPicture" id="ambient_picture">
-                                        <property name="hexpand">true</property>
-                                        <property name="height-request">260</property>
-                                        <property name="can-shrink">true</property>
-                                        <property name="content-fit">cover</property>
-                                        <property name="opacity">0.42</property>
-                                    </object>
-                                </child>
-                                <child type="overlay">
-                                    <object class="GtkBox">
-                                        <property name="hexpand">true</property>
-                                        <property name="vexpand">true</property>
-                                        <style>
-                                            <class name="hero-ambient-scrim" />
-                                        </style>
+                                    <object class="GtkViewport">
+                                        <property name="scroll-to-focus">True</property>
+                                        <child>
+                                            <object class="GtkListBox" id="sidebar">
+                                                <property name="selection-mode">single</property>
+                                                <signal name="row-activated" handler="sidebar_cb" swapped="yes" />
+                                                <style>
+                                                    <class name="toplist-sidebar" />
+                                                </style>
+                                            </object>
+                                        </child>
                                     </object>
                                 </child>
                             </object>
                         </child>
-                        <child type="overlay">
+                        <child>
                             <object class="GtkBox">
                                 <property name="orientation">vertical</property>
                                 <property name="hexpand">true</property>
@@ -73,12 +75,14 @@
                         <child>
                             <object class="AdwClamp">
                                 <property name="hexpand">true</property>
-                                <property name="margin-top">20</property>
                                 <property name="margin-bottom">4</property>
                                 <property name="margin-start">20</property>
                                 <property name="margin-end">20</property>
                                 <property name="maximum-size">1120</property>
                                 <property name="tightening-threshold">760</property>
+                                <style>
+                                    <class name="browsing-top-clamp" />
+                                </style>
                                 <child>
                                     <object class="GtkBox">
                                         <property name="halign">fill</property>
@@ -228,7 +232,11 @@
                                 <property name="hexpand">true</property>
                                 <property name="vexpand">true</property>
                                 <child>
-                                    <object class="SongListView" id="songs_list" />
+                                    <object class="SongListView" id="songs_list">
+                                        <style>
+                                            <class name="toplist-songs-view" />
+                                        </style>
+                                    </object>
                                 </child>
                                 <child type="overlay">
                                     <object class="GtkSpinner" id="loading_spinner">

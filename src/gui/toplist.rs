@@ -5,7 +5,10 @@
 //
 use crate::{
     application::Action,
-    gui::songlist_view::{SongListView, ensure_songlist_css},
+    gui::{
+        lyrics_effects::BottomFadeBin,
+        songlist_view::{SongListView, ensure_songlist_css},
+    },
     model::ImageDownloadImpl,
     path::CACHE,
     utils::*,
@@ -51,8 +54,12 @@ impl TopListView {
         let Some(settings) = imp.settings.get() else {
             return;
         };
+        let bg_path = settings.string("custom-bg-path");
+        let has_wallpaper = !bg_path.is_empty() && Path::new(bg_path.as_str()).is_file();
         let opacity = settings.double("custom-bg-opacity").clamp(0.0, 1.0);
-        imp.ambient_picture.set_opacity(opacity);
+        // When a custom global wallpaper is active, keep the right pane clean and let the wallpaper shine through
+        imp.ambient_box.set_visible(!has_wallpaper && opacity > 0.004);
+        imp.ambient_picture.set_opacity((opacity * 0.62).clamp(0.0, 0.52));
     }
 
     fn apply_cover_from_file(&self, path: &Path) {
@@ -74,6 +81,7 @@ impl TopListView {
         for t in &list {
             let action = ActionRow::builder()
                 .activatable(true)
+                .focus_on_click(false)
                 .title(glib::markup_escape_text(&t.name))
                 .title_lines(1)
                 .subtitle(glib::markup_escape_text(&t.update))
@@ -165,6 +173,8 @@ mod imp {
         #[template_child]
         pub sidebar: TemplateChild<ListBox>,
         #[template_child]
+        pub ambient_box: TemplateChild<BottomFadeBin>,
+        #[template_child]
         pub ambient_picture: TemplateChild<Picture>,
         #[template_child]
         pub cover_image: TemplateChild<Image>,
@@ -200,6 +210,7 @@ mod imp {
         type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
+            BottomFadeBin::ensure_type();
             Self::bind_template(klass);
             klass.bind_template_callbacks();
         }
@@ -310,16 +321,18 @@ mod imp {
             setup_ellipsis_tooltip(&self.title_label.get());
 
             let settings = Settings::new(crate::APP_ID);
-            settings.connect_changed(
-                Some("custom-bg-opacity"),
-                clone!(
-                    #[weak(rename_to = view)]
-                    obj,
-                    move |_, _| {
-                        view.refresh_background();
-                    }
-                ),
-            );
+            for key in ["custom-bg-opacity", "custom-bg-path"] {
+                settings.connect_changed(
+                    Some(key),
+                    clone!(
+                        #[weak(rename_to = view)]
+                        obj,
+                        move |_, _| {
+                            view.refresh_background();
+                        }
+                    ),
+                );
+            }
             let _ = self.settings.set(settings);
             obj.refresh_background();
         }
