@@ -6,6 +6,7 @@
 
 mod discover;
 mod lyrics_effects;
+mod mini_player;
 mod my_page;
 mod play_record_page;
 mod player_controls;
@@ -25,6 +26,7 @@ mod user_menus;
 
 pub use discover::*;
 pub use lyrics_effects::WindowAmbientBackdrop;
+pub use mini_player::MiniPlayerWindow;
 pub use my_page::*;
 pub use play_record_page::*;
 pub use player_controls::*;

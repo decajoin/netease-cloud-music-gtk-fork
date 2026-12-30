@@ -92,6 +92,7 @@ mod imp {
 
         pub playlist_lyrics_page: OnceCell<PlayListLyricsPage>,
         pub my_songlist_page: RefCell<Option<glib::WeakRef<SearchSongListPage>>>,
+        pub mini_player: RefCell<Option<MiniPlayerWindow>>,
 
         pub user_menus: OnceCell<UserMenus>,
         pub popover_menu: OnceCell<PopoverMenu>,
@@ -300,6 +301,54 @@ impl NeteaseCloudMusicGtk4Window {
         self.imp().is_playing.get()
     }
 
+    pub fn mini_player_if_visible(&self) -> Option<MiniPlayerWindow> {
+        self.imp()
+            .mini_player
+            .borrow()
+            .as_ref()
+            .filter(|w| w.is_visible())
+            .cloned()
+    }
+
+    pub fn enter_mini_player(&self) {
+        let mini = {
+            let mut slot = self.imp().mini_player.borrow_mut();
+            if let Some(existing) = slot.as_ref() {
+                existing.sync_from_main(self);
+                existing.clone()
+            } else {
+                let w = MiniPlayerWindow::new(self);
+                *slot = Some(w.clone());
+                w
+            }
+        };
+        self.set_visible(false);
+        mini.present();
+        GtkWindowExt::set_focus(&mini, Option::<&Widget>::None);
+    }
+
+    pub fn exit_mini_player(&self) {
+        if let Some(mini) = self.imp().mini_player.borrow().as_ref() {
+            mini.set_visible(false);
+        }
+        self.set_visible(true);
+        self.present();
+    }
+
+    pub fn toggle_mini_player(&self) {
+        if self.mini_player_if_visible().is_some() {
+            self.exit_mini_player();
+        } else {
+            self.enter_mini_player();
+        }
+    }
+
+    pub fn close_mini_player_for_quit(&self) {
+        if let Some(mini) = self.imp().mini_player.borrow().as_ref() {
+            mini.prepare_quit();
+        }
+    }
+
     pub fn set_playing_state(&self, is_playing: bool) {
         self.imp().is_playing.set(is_playing);
         if let Some(page) = self.imp().playlist_lyrics_page.get() {
@@ -454,6 +503,16 @@ impl NeteaseCloudMusicGtk4Window {
             }
         ));
         self.add_action(&action_playlist);
+
+        let action_mini = SimpleAction::new("toggle-mini-player", None);
+        action_mini.connect_activate(clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, _| {
+                win.toggle_mini_player();
+            }
+        ));
+        self.add_action(&action_mini);
 
         // 设置返回键功能
         let action_back = SimpleAction::new("back-button", None);

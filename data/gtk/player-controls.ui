@@ -287,6 +287,19 @@
                     <object class="GtkButton">
                         <property name="focus-on-click">false</property>
                         <property name="valign">center</property>
+                        <property name="tooltip-text" translatable="yes">Mini Player</property>
+                        <property name="icon-name">view-restore-symbolic</property>
+                        <signal name="clicked" handler="mini_player_cb" swapped="true" />
+                        <style>
+                            <class name="flat" />
+                            <class name="circular" />
+                        </style>
+                    </object>
+                </child>
+                <child>
+                    <object class="GtkButton">
+                        <property name="focus-on-click">false</property>
+                        <property name="valign">center</property>
                         <property name="tooltip-text" translatable="yes">Playlist/Lyrics</property>
                         <property name="icon-name">view-list-symbolic</property>
                         <signal name="clicked" handler="playlist_lyrics_cb" swapped="true" />

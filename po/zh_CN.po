@@ -1074,5 +1074,29 @@ msgstr "删除歌单失败"
 msgid "Mute / Unmute"
 msgstr "静音 / 取消静音"
 
+#: src/gui/mini_player.rs
+msgid "Mini Player"
+msgstr "迷你播放器"
+
+#: data/gtk/window.ui
+msgid "_Mini Player"
+msgstr "迷你播放器(_M)"
+
+#: src/gui/mini_player.rs
+msgid "Return to main window"
+msgstr "返回主窗口"
+
+#: src/gui/mini_player.rs
+msgid "Not playing"
+msgstr "未在播放"
+
+#: src/gui/mini_player.rs
+msgid "Click or drag to seek"
+msgstr "点击或拖动跳转进度"
+
+#: src/gui/mini_player.rs
+msgid "Close"
+msgstr "关闭"
+
 #~ msgid "{} songs, {} favs"
 #~ msgstr "{} 首歌曲，{} 收藏"

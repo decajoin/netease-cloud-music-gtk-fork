@@ -104,6 +104,12 @@
                                 <property name="action-name">win.toggle-playlist</property>
                             </object>
                         </child>
+                        <child>
+                            <object class="GtkShortcutsShortcut">
+                                <property name="title" translatable="yes" context="shortcut window">Mini Player</property>
+                                <property name="action-name">win.toggle-mini-player</property>
+                            </object>
+                        </child>
                     </object>
                 </child>
             </object>

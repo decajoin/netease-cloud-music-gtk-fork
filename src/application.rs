@@ -298,6 +298,7 @@ mod imp {
             obj.set_accels_for_action("win.toggle-mute", &["<primary>m"]);
             obj.set_accels_for_action("win.toggle-like", &["<primary>l"]);
             obj.set_accels_for_action("win.toggle-playlist", &["<primary>p"]);
+            obj.set_accels_for_action("win.toggle-mini-player", &["<primary><shift>m"]);
         }
     }
 
@@ -379,6 +380,7 @@ impl NeteaseCloudMusicGtk4Application {
             };
             window.imp().player_controls.stop_for_quit();
             window.imp().tray_handle.borrow_mut().stop();
+            window.close_mini_player_for_quit();
             window.set_visible(false);
             rec
         } else {
@@ -2298,7 +2300,7 @@ impl NeteaseCloudMusicGtk4Application {
                 window.update_tray_song_title(title, artist, album_id);
             }
             Action::ShowMainWindow => {
-                window.present();
+                window.exit_mini_player();
             }
             Action::ShowPlayerBar => {
                 window.show_player_bar();

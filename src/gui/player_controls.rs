@@ -433,6 +433,10 @@ impl PlayerControls {
             .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
         {
             win.update_lyrics_timestamp(msec / 1000);
+            if let Some(mini) = win.mini_player_if_visible() {
+                let dur_sec: u64 = self.property("duration");
+                mini.update_progress(msec, dur_sec);
+            }
         }
 
         let sender = imp.sender.get().unwrap();
@@ -1053,6 +1057,12 @@ impl PlayerControls {
                         imp.play_button
                             .get()
                             .set_icon_name("media-playback-pause-symbolic");
+                        if let Some(win) = self
+                            .root()
+                            .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+                        {
+                            win.set_playing_state(true);
+                        }
                         sender
                             .send_blocking(Action::Play(song_info.to_owned()))
                             .unwrap();
@@ -1537,6 +1547,13 @@ mod imp {
                 }
                 player.play();
                 button.set_icon_name("media-playback-pause-symbolic");
+                if let Some(win) = self
+                    .obj()
+                    .root()
+                    .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+                {
+                    win.set_playing_state(true);
+                }
                 if let Some(mpris) = self.mpris.get() {
                     crate::MAINCONTEXT.spawn_local_with_priority(
                         Priority::LOW,
@@ -1556,6 +1573,13 @@ mod imp {
             } else {
                 player.pause();
                 button.set_icon_name("media-playback-start-symbolic");
+                if let Some(win) = self
+                    .obj()
+                    .root()
+                    .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+                {
+                    win.set_playing_state(false);
+                }
                 if let Some(mpris) = self.mpris.get() {
                     crate::MAINCONTEXT.spawn_local_with_priority(
                         Priority::LOW,
@@ -1725,6 +1749,17 @@ mod imp {
                         current_song,
                     ))
                     .unwrap();
+            }
+        }
+
+        #[template_callback]
+        fn mini_player_cb(&self) {
+            if let Some(win) = self
+                .obj()
+                .root()
+                .and_downcast::<crate::window::NeteaseCloudMusicGtk4Window>()
+            {
+                win.enter_mini_player();
             }
         }
     }
