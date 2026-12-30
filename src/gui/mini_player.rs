@@ -107,9 +107,9 @@ impl MiniPlayerWindow {
     pub fn new(main_window: &NeteaseCloudMusicGtk4Window) -> Self {
         let obj: Self = glib::Object::builder()
             .property("title", gettext("Mini Player"))
-            .property("default-width", 404)
+            .property("default-width", 308)
             .property("default-height", 114)
-            .property("width-request", 404)
+            .property("width-request", 308)
             .property("height-request", 114)
             .property("resizable", false)
             .build();
@@ -155,9 +155,9 @@ impl MiniPlayerWindow {
         let handle = WindowHandle::builder().hexpand(true).vexpand(true).build();
         let card = gtk::Box::builder()
             .orientation(Orientation::Horizontal)
-            .spacing(12)
-            .margin_start(12)
-            .margin_end(12)
+            .spacing(10)
+            .margin_start(10)
+            .margin_end(10)
             .margin_top(10)
             .margin_bottom(2)
             .valign(Align::Center)
@@ -288,7 +288,7 @@ impl MiniPlayerWindow {
 
         let controls = gtk::Box::builder()
             .orientation(Orientation::Horizontal)
-            .spacing(4)
+            .spacing(2)
             .margin_top(4)
             .valign(Align::Center)
             .build();
@@ -363,6 +363,7 @@ impl MiniPlayerWindow {
             .label("00:00")
             .halign(Align::End)
             .hexpand(true)
+            .margin_start(6)
             .valign(Align::Center)
             .css_classes(["mini-player-time"])
             .build();
@@ -391,8 +392,8 @@ impl MiniPlayerWindow {
             .round_digits(-1)
             .focusable(false)
             .hexpand(true)
-            .margin_start(12)
-            .margin_end(12)
+            .margin_start(10)
+            .margin_end(10)
             .margin_bottom(6)
             .tooltip_text(gettext("Click or drag to seek"))
             .css_classes(["mini-player-scale"])
