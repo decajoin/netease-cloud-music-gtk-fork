@@ -9,8 +9,11 @@ use gtk::{glib, prelude::*, subclass::prelude::*, *};
 use ncm_api::SongList;
 use once_cell::sync::Lazy;
 
-use crate::{application::Action, model::ImageDownloadImpl};
-use std::cell::{Cell, RefCell};
+use crate::{application::Action, utils::is_cached_image_fresh};
+use std::{
+    cell::{Cell, RefCell},
+    sync::Arc,
+};
 
 glib::wrapper! {
     pub struct SongListGridItem(ObjectSubclass<imp::SongListGridItem>);
@@ -43,11 +46,24 @@ impl SongListGridItem {
         let mut path = crate::path::CACHE.clone();
         path.push(format!("{}-songlist.jpg", sl.id));
 
-        // download cover
-        if !path.exists() {
-            icon.set_from_net(sl.cover_img_url.to_owned(), path, (140, 140), sender);
-        } else {
+        // download/refresh cover（若远程 URL 变更则以 320px 原子刷新，避免降级歌单页大图）
+        if path.exists() {
             icon.set_from_file(Some(&path));
+        }
+        if !sl.cover_img_url.is_empty() && !is_cached_image_fresh(&path, &sl.cover_img_url) {
+            let image_weak = glib::SendWeakRef::from(icon.downgrade());
+            let path_cb = path.clone();
+            let _ = sender.send_blocking(Action::RefreshImage(
+                sl.cover_img_url.to_owned(),
+                path,
+                320,
+                320,
+                Some(Arc::new(move |_| {
+                    if let Some(image) = image_weak.upgrade() {
+                        image.set_from_file(Some(&path_cb));
+                    }
+                })),
+            ));
         }
         s
     }
@@ -145,11 +161,24 @@ impl SongListGridItem {
             let (boxs, image, label, label_author) = Self::create(pic_size);
             let mut path = crate::path::CACHE.clone();
             path.push(format!("{}-songlist.jpg", sl.id));
-            // download cover
-            if !path.exists() {
-                image.set_from_net(sl.cover_img_url.to_owned(), path, (140, 140), sender);
-            } else {
+            // download/refresh cover
+            if path.exists() {
                 image.set_from_file(Some(&path));
+            }
+            if !sl.cover_img_url.is_empty() && !is_cached_image_fresh(&path, &sl.cover_img_url) {
+                let image_weak = glib::SendWeakRef::from(image.downgrade());
+                let path_cb = path.clone();
+                let _ = sender.send_blocking(Action::RefreshImage(
+                    sl.cover_img_url.to_owned(),
+                    path,
+                    320,
+                    320,
+                    Some(Arc::new(move |_| {
+                        if let Some(image) = image_weak.upgrade() {
+                            image.set_from_file(Some(&path_cb));
+                        }
+                    })),
+                ));
             }
             image.set_tooltip_text(Some(&sl.name));
 

@@ -111,6 +111,8 @@ pub enum Action {
     Search(String, SearchType, u16, u16, ActionCallback<SearchResult>),
     // (url,path,width,height)
     DownloadImage(String, PathBuf, u16, u16, Option<ActionCallback>),
+    // 强制下载并原子覆盖本地缓存（用于歌单/榜单封面 URL 变更时刷新）
+    RefreshImage(String, PathBuf, u16, u16, Option<ActionCallback>),
     LikeSongList(u64, bool, Option<ActionCallback>),
     LikeAlbum(u64, bool, Option<ActionCallback>),
     LikeSong(u64, bool, Option<ActionCallback>),
@@ -248,7 +250,7 @@ mod imp {
         pub receiver: RefCell<Option<Receiver<Action>>>,
         pub unikey: Arc<RwLock<String>>,
         pub ncmapi: RefCell<Option<NcmClient>>,
-        pub download_tx: OnceCell<Sender<(String, PathBuf, u16, u16)>>,
+        pub download_tx: OnceCell<Sender<(String, PathBuf, u16, u16, bool)>>,
         pub download_waiters: RefCell<HashMap<PathBuf, Vec<ActionCallback<()>>>>,
     }
 
@@ -407,24 +409,51 @@ impl NeteaseCloudMusicGtk4Application {
         path: PathBuf,
         width: u16,
         height: u16,
+        force: bool,
         callback: Option<ActionCallback<()>>,
     ) {
         const IMAGE_DOWNLOAD_CONCURRENCY: usize = 8;
         let imp = self.imp();
 
         let tx = imp.download_tx.get_or_init(|| {
-            let (tx, rx) = unbounded::<(String, PathBuf, u16, u16)>();
+            let (tx, rx) = unbounded::<(String, PathBuf, u16, u16, bool)>();
             for _ in 0..IMAGE_DOWNLOAD_CONCURRENCY {
                 let rx = rx.clone();
                 let app_weak = self.downgrade();
                 MAINCONTEXT.spawn_local_with_priority(Priority::DEFAULT_IDLE, async move {
-                    while let Ok((url, path, w, h)) = rx.recv().await {
+                    while let Ok((url, path, w, h, force)) = rx.recv().await {
                         let Some(app) = app_weak.upgrade() else {
                             break;
                         };
                         let client = app.imp().ncmapi.borrow().clone();
-                        let ok = if let Some(ncmapi) = client {
-                            ncmapi.client.download_img(url, path.clone(), w, h).await.is_ok()
+                        let ok = if !force && path.exists() {
+                            true
+                        } else if let Some(ncmapi) = client {
+                            let mut tmp_os = path.as_os_str().to_os_string();
+                            tmp_os.push(".tmp");
+                            let tmp_path = PathBuf::from(tmp_os);
+                            let _ = std::fs::remove_file(&tmp_path);
+                            let res = ncmapi
+                                .client
+                                .download_img(url.clone(), tmp_path.clone(), w, h)
+                                .await;
+                            let valid = res.is_ok()
+                                && std::fs::metadata(&tmp_path)
+                                    .map(|m| m.len() > 0)
+                                    .unwrap_or(false);
+                            if valid {
+                                if std::fs::rename(&tmp_path, &path).is_ok() {
+                                    write_cached_image_url(&path, &url);
+                                    invalidate_image_caches(&path);
+                                    true
+                                } else {
+                                    let _ = std::fs::remove_file(&tmp_path);
+                                    false
+                                }
+                            } else {
+                                let _ = std::fs::remove_file(&tmp_path);
+                                false
+                            }
                         } else {
                             false
                         };
@@ -463,7 +492,7 @@ impl NeteaseCloudMusicGtk4Application {
             waiters_map.insert(path.clone(), list);
         }
 
-        let _ = tx.try_send((url, path, width, height));
+        let _ = tx.try_send((url, path, width, height, force));
     }
 
     fn init_ncmapi(&self, cli: NcmClient) -> NcmClient {
@@ -784,7 +813,10 @@ impl NeteaseCloudMusicGtk4Application {
                 });
             }
             Action::DownloadImage(url, path, width, height, callback) => {
-                self.enqueue_image_download(url, path, width, height, callback);
+                self.enqueue_image_download(url, path, width, height, false, callback);
+            }
+            Action::RefreshImage(url, path, width, height, callback) => {
+                self.enqueue_image_download(url, path, width, height, true, callback);
             }
             Action::SetupTopPicks(song_list) => {
                 window.setup_top_picks(song_list);

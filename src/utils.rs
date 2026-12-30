@@ -57,6 +57,10 @@ impl<K: Eq + Hash + Clone, V> LruCache<K, V> {
         self.map.insert(key, (value, stamp));
     }
 
+    pub fn remove(&mut self, key: &K) -> Option<V> {
+        self.map.remove(key).map(|(v, _)| v)
+    }
+
     #[allow(dead_code)]
     pub fn len(&self) -> usize {
         self.map.len()
@@ -233,6 +237,63 @@ thread_local! {
     static AMBIENT_CACHE: RefCell<LruCache<PathBuf, gdk::Texture>> = RefCell::new(LruCache::new(32));
     static FLUID_TEX_CACHE: RefCell<LruCache<PathBuf, gdk::Texture>> = RefCell::new(LruCache::new(32));
     static PALETTE_CACHE: RefCell<LruCache<PathBuf, AmbientPalette>> = RefCell::new(LruCache::new(32));
+}
+
+/// 规范化图片 URL（去除 http/https 协议头与 ?query 参数），
+/// 让同一张网易云封面在不同接口返回下生成一致的缓存标识。
+pub fn normalize_image_url(url: &str) -> &str {
+    let trimmed = url.trim();
+    let without_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .unwrap_or(trimmed);
+    without_scheme
+        .split('?')
+        .next()
+        .unwrap_or(without_scheme)
+}
+
+fn image_url_sidecar_path(path: &Path) -> PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(".url");
+    PathBuf::from(os)
+}
+
+/// 判断本地缓存图片是否存在且与当前 URL 一致。
+pub fn is_cached_image_fresh(path: &Path, url: &str) -> bool {
+    if !path.exists() {
+        return false;
+    }
+    let expected = normalize_image_url(url);
+    if expected.is_empty() {
+        return true;
+    }
+    std::fs::read_to_string(image_url_sidecar_path(path))
+        .map(|stored| stored.trim() == expected)
+        .unwrap_or(false)
+}
+
+/// 记录本地缓存图片对应的规范化 URL。
+pub fn write_cached_image_url(path: &Path, url: &str) {
+    let normalized = normalize_image_url(url);
+    if normalized.is_empty() {
+        return;
+    }
+    let _ = std::fs::write(image_url_sidecar_path(path), normalized);
+}
+
+/// 失效某张图片路径对应的内存纹理与调色板缓存，确保封面更新后同步刷新氛围背景。
+pub fn invalidate_image_caches(path: &Path) {
+    let key = path.to_path_buf();
+    AMBIENT_CACHE.with(|c| {
+        let _ = c.borrow_mut().remove(&key);
+    });
+    FLUID_TEX_CACHE.with(|c| {
+        let _ = c.borrow_mut().remove(&key);
+    });
+    PALETTE_CACHE.with(|c| {
+        let _ = c.borrow_mut().remove(&key);
+    });
 }
 
 /// 专辑封面提取的氛围调色板：用于流体渐变背景与大封面弥散环境光晕。
@@ -688,7 +749,10 @@ pub fn make_fluid_cover_texture(path: &Path) -> Option<gdk::Texture> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LruCache, extract_palette_from_pixels};
+    use super::{
+        LruCache, extract_palette_from_pixels, is_cached_image_fresh, normalize_image_url,
+        write_cached_image_url,
+    };
 
     #[test]
     fn test_lru_cache_eviction_and_touch() {
@@ -751,5 +815,29 @@ mod tests {
         for c in &gpal.blobs {
             assert!((c[0] - c[1]).abs() < 1e-4 && (c[1] - c[2]).abs() < 1e-4);
         }
+    }
+
+    #[test]
+    fn test_image_url_freshness_tracking() {
+        let http = "http://p1.music.126.net/abc/123.jpg";
+        let https_param = "https://p1.music.126.net/abc/123.jpg?param=320y320";
+        let updated = "https://p1.music.126.net/def/456.jpg?param=320y320";
+        assert_eq!(normalize_image_url(http), normalize_image_url(https_param));
+        assert_ne!(normalize_image_url(http), normalize_image_url(updated));
+
+        let tmp_dir = std::env::temp_dir().join(format!("ncm-img-fresh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let img = tmp_dir.join("740218099-songlist.jpg");
+        std::fs::write(&img, b"fake").unwrap();
+
+        // 尚无 .url 记录时视为待刷新
+        assert!(!is_cached_image_fresh(&img, http));
+
+        write_cached_image_url(&img, http);
+        assert!(is_cached_image_fresh(&img, https_param));
+        assert!(!is_cached_image_fresh(&img, updated));
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

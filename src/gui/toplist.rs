@@ -286,14 +286,16 @@ mod imp {
                 path.push(format!("{}-toplist.jpg", toplist_id));
                 if path.exists() {
                     self.obj().apply_cover_from_file(&path);
-                } else if !info.cover.is_empty() {
+                } else {
                     self.cover_image
                         .set_icon_name(Some("audio-x-generic-symbolic"));
                     self.ambient_picture
                         .set_paintable(Option::<&gdk::Texture>::None);
+                }
+                if !info.cover.is_empty() && !is_cached_image_fresh(&path, &info.cover) {
                     let view_weak = SendWeakRef::from(self.obj().downgrade());
                     let path_cb = path.clone();
-                    let _ = sender.send_blocking(Action::DownloadImage(
+                    let _ = sender.send_blocking(Action::RefreshImage(
                         info.cover.to_owned(),
                         path,
                         280,

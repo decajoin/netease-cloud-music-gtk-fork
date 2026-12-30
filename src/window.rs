@@ -1727,14 +1727,17 @@ impl NeteaseCloudMusicGtk4Window {
                             path.push(format!("{}-songlist.jpg", pl.id));
                             if let Ok(tex) = gdk::Texture::from_filename(&path) {
                                 img.set_paintable(Some(&tex));
-                            } else if !pl.cover_img_url.is_empty() {
+                            }
+                            if !pl.cover_img_url.is_empty()
+                                && !crate::utils::is_cached_image_fresh(&path, &pl.cover_img_url)
+                            {
                                 let img_weak = glib::SendWeakRef::from(img.downgrade());
                                 let path_cb = path.clone();
-                                let _ = sender_inner.send_blocking(Action::DownloadImage(
+                                let _ = sender_inner.send_blocking(Action::RefreshImage(
                                     pl.cover_img_url.clone(),
                                     path,
-                                    72,
-                                    72,
+                                    320,
+                                    320,
                                     Some(Arc::new(move |_| {
                                         if let Some(img) = img_weak.upgrade() {
                                             if let Ok(tex) = gdk::Texture::from_filename(&path_cb) {

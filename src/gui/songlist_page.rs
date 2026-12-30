@@ -83,9 +83,38 @@ impl SonglistPage {
         }
     }
 
+    fn load_or_refresh_cover(&self, id: u64, cover_url: &str, apply_existing: bool) {
+        let imp = self.imp();
+        let mut path = CACHE.clone();
+        path.push(format!("{}-songlist.jpg", id));
+        if apply_existing && path.exists() {
+            self.apply_cover_from_file(&path);
+        }
+        if cover_url.is_empty() || is_cached_image_fresh(&path, cover_url) {
+            return;
+        }
+        let Some(sender) = imp.sender.get() else {
+            return;
+        };
+        let page_weak = SendWeakRef::from(self.downgrade());
+        let path_cb = path.clone();
+        let _ = sender.send_blocking(Action::RefreshImage(
+            cover_url.to_owned(),
+            path,
+            320,
+            320,
+            Some(Arc::new(move |_| {
+                if let Some(page) = page_weak.upgrade() {
+                    if page.imp().songlist.borrow().as_ref().map(|s| s.id) == Some(id) {
+                        page.apply_cover_from_file(&path_cb);
+                    }
+                }
+            })),
+        ));
+    }
+
     pub fn init_songlist_info(&self, songlist: &SongList, is_album: bool, is_logined: bool) {
         let imp = self.imp();
-        let sender = imp.sender.get().unwrap();
         imp.songlist.replace(Some(songlist.to_owned()));
 
         if is_album {
@@ -112,29 +141,11 @@ impl SonglistPage {
             imp.songs_list.set_property("no-act-like", true);
         }
 
-        // 设置封面图与自动氛围背景
+        // 设置封面图与自动氛围背景（若远程封面 URL 已变更则后台自动刷新）
         imp.cover_stack.set_visible_child_name("placeholder");
         imp.cover_image.set_paintable(Option::<&gdk::Texture>::None);
         imp.ambient_picture.set_paintable(Option::<&gdk::Texture>::None);
-        let mut path = CACHE.clone();
-        path.push(format!("{}-songlist.jpg", songlist.id));
-        if path.exists() {
-            self.apply_cover_from_file(&path);
-        } else if !songlist.cover_img_url.is_empty() {
-            let page_weak = SendWeakRef::from(self.downgrade());
-            let path_cb = path.clone();
-            let _ = sender.send_blocking(Action::DownloadImage(
-                songlist.cover_img_url.to_owned(),
-                path,
-                320,
-                320,
-                Some(Arc::new(move |_| {
-                    if let Some(page) = page_weak.upgrade() {
-                        page.apply_cover_from_file(&path_cb);
-                    }
-                })),
-            ));
-        }
+        self.load_or_refresh_cover(songlist.id, &songlist.cover_img_url, true);
 
         // 设置标题
         let title = imp.title_label.get();
@@ -252,29 +263,15 @@ impl SonglistPage {
                     imp.play_count_pill.set_visible(true);
                 }
 
-                // 若初始未拿到封面但详情里有封面链接，则补拉一次
-                if imp.cover_stack.visible_child_name().as_deref() != Some("image")
-                    && !pl_detail.cover_img_url.is_empty()
-                {
-                    let mut path = CACHE.clone();
-                    path.push(format!("{}-songlist.jpg", pl_detail.id));
-                    if path.exists() {
-                        self.apply_cover_from_file(&path);
-                    } else if let Some(sender) = imp.sender.get() {
-                        let page_weak = SendWeakRef::from(self.downgrade());
-                        let path_cb = path.clone();
-                        let _ = sender.send_blocking(Action::DownloadImage(
-                            pl_detail.cover_img_url.clone(),
-                            path,
-                            320,
-                            320,
-                            Some(Arc::new(move |_| {
-                                if let Some(page) = page_weak.upgrade() {
-                                    page.apply_cover_from_file(&path_cb);
-                                }
-                            })),
-                        ));
-                    }
+                // 详情接口返回权威封面链接：未展示封面或本地缓存 URL 已过期时自动补拉/刷新
+                if !pl_detail.cover_img_url.is_empty() {
+                    let apply_existing =
+                        imp.cover_stack.visible_child_name().as_deref() != Some("image");
+                    self.load_or_refresh_cover(
+                        pl_detail.id,
+                        &pl_detail.cover_img_url,
+                        apply_existing,
+                    );
                 }
 
                 format!(
